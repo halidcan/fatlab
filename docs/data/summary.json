@@ -1,0 +1,57 @@
+{
+ "sources": 2322,
+ "sn": {
+  "points": 63149,
+  "series": 6682,
+  "by_class": {
+   "steel": 35515,
+   "aluminium": 11396,
+   "titanium": 8780,
+   "other": 2696,
+   "nickel": 2469,
+   "magnesium": 1159,
+   "high-entropy / MPEA": 565,
+   "copper": 409,
+   "cobalt": 103,
+   "cast iron": 57
+  }
+ },
+ "en": {
+  "points": 4274,
+  "series": 545,
+  "by_class": {
+   "steel": 1956,
+   "aluminium": 735,
+   "titanium": 668,
+   "nickel": 416,
+   "other": 238,
+   "high-entropy / MPEA": 174,
+   "magnesium": 64,
+   "copper": 16,
+   "cobalt": 7
+  }
+ },
+ "dadn": {
+  "points": 41419,
+  "series": 725,
+  "by_class": {
+   "titanium": 14371,
+   "aluminium": 13869,
+   "steel": 6068,
+   "nickel": 4776,
+   "high-entropy / MPEA": 1998,
+   "cobalt": 337
+  }
+ },
+ "mx": {
+  "points": 1957,
+  "series": 143,
+  "by_class": {
+   "steel": 1459,
+   "cast iron": 231,
+   "aluminium": 199,
+   "titanium": 60,
+   "copper": 8
+  }
+ }
+}

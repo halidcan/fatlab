@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sources · FATLAS</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css?v=e10">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><span class="bw">F<span class="at">AT</span><span class="las">LAS</span></span><span class="bsub">Fatigue <span class="las">atlas</span> of metallic structures</span></a>
+  <nav class="nav">
+    <a href="index.html">Home</a>
+    <a href="explorer.html">Data explorer</a>
+    <a href="multiaxial.html">Multiaxial</a>
+    <a href="methods.html">Methods</a>
+    <a class="active" href="sources.html">Sources</a>
+    <a href="about.html">About</a>
+  </nav>
+</div></header>
+
+<div class="wrap" style="padding-top:24px">
+  <h1>Sources</h1>
+  <h2 class="section-title" style="font-size:20px">Datasets</h2>
+  <div style="overflow-x:auto"><table class="res" id="datasets"></table></div>
+
+  <h2 class="section-title" style="font-size:20px">Publications</h2>
+  <div class="toolbar">
+    <input type="text" id="q" placeholder="Search author, title, DOI…" style="max-width:360px;padding:7px 10px;border:1px solid var(--line);border-radius:6px">
+    <select id="ds" style="max-width:260px"></select>
+    <span class="count" id="n"></span>
+  </div>
+  <div class="panel" style="overflow-x:auto"><table class="res" id="src"></table></div>
+  <footer>FATLAS · Halid Can Yıldırım</footer>
+</div>
+
+<script src="assets/schematics.js?v=e10"></script>
+<script>
+(async function () {
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const [src, ds, sn, mx] = await Promise.all(["data/sources.json", "data/datasets.json", "data/sn.json", "data/mx.json"]
+    .map(u => fetch(u).then(r => r.json()).catch(() => null)));
+  // specimen sketch types for each source, from the details of its S-N points and multiaxial joints
+  const LOADING = { "plate in axial tension": "g_ax", "plate in out-of-plane bending (FL)": "g_fl",
+    "plate in out-of-plane bending (PL)": "g_pl", "beam in in-plane bending (gusset on web)": "g_beam" };
+  const DET = { "longitudinal attachment": "long", "transverse attachment": "trans", "transverse attachment (load-carrying)": "lcarry",
+    "T-joint": "tjoint", "butt weld": "butt", "overlap joint": "overlap" };
+  const spec = {};
+  const add = (sid, t, o) => { if (!t) return; (spec[sid] = spec[sid] || new Map()).set(t + JSON.stringify(o || {}), [t, o]); };
+  if (sn) {
+    const c = sn.cols, L = sn.lookup;
+    for (let i = 0; i < sn.n; i++) {
+      const sid = L.source_id[c.source_id[i]], d = L.dataset[c.dataset[i]], det = L.detail[c.detail[i]];
+      const ld = L.loading ? L.loading[c.loading[i]] : "";
+      add(sid, d === "HCY-mooring" ? "chain" : LOADING[ld] || DET[det] || (/AM2022|CMA2022|TiAM/.test(d) ? "plain" : ""));
+    }
+  }
+  if (mx && window.FatSketch) {
+    const c = mx.cols, L = mx.lookup;
+    for (let i = 0; i < mx.n; i++) {
+      const joint = L.joint[c.joint[i]];
+      add(L.source_id[c.source_id[i]], FatSketch.typeOfJoint(joint),
+        { primary: L.primary_load[c.primary_load[i]], secondary: L.secondary_load[c.secondary_load[i]], joint });
+    }
+  }
+  for (const s of src) if (s.dataset === "Virkler1979") add(s.source_id, "mt");
+  const sketchCell = sid => !window.FatSketch || !spec[sid] ? "" : [...spec[sid].values()].slice(0, 3).map(([t, o]) =>
+    `<span class="mini" title="${esc((o && o.joint) || FatSketch.CAPTION[t])}${o && o.primary ? ", " + esc(o.primary + " + " + o.secondary) : ""}">${FatSketch.svg(t, o)}</span>`).join("");
+  document.getElementById("datasets").innerHTML = "<thead><tr><th>Dataset</th><th>Content</th><th>Origin</th><th>Licence</th></tr></thead><tbody>" +
+    Object.entries(ds).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.name)}</td><td>${esc(v.owner)}${v.doi ? ` · <a href="https://doi.org/${esc(v.doi)}">${esc(v.doi)}</a>` : ""}</td><td>${esc(v.licence)}</td></tr>`).join("") + "</tbody>";
+  const sel = document.getElementById("ds");
+  sel.innerHTML = `<option value="">All datasets</option>` + Object.keys(ds).map(k => `<option>${esc(k)}</option>`).join("");
+  function render() {
+    const q = document.getElementById("q").value.toLowerCase(), d = sel.value;
+    const rows = src.filter(s => (!d || s.dataset === d) && (!q || `${s.citation} ${s.title} ${s.doi}`.toLowerCase().includes(q)))
+      .sort((a, b) => (b.year || 0) - (a.year || 0));
+    document.getElementById("n").textContent = `${rows.length} of ${src.length}`;
+    document.getElementById("src").innerHTML = "<thead><tr><th>Year</th><th>Citation</th><th>Specimen</th><th>Title</th><th>DOI</th><th>Dataset</th></tr></thead><tbody>" +
+      rows.slice(0, 1000).map(s => `<tr><td>${esc(s.year)}</td><td>${esc(s.citation)}</td><td class="mini-cell">${sketchCell(s.source_id)}</td><td style="white-space:normal;min-width:300px">${esc(s.title)}</td><td>${s.doi ? `<a href="https://doi.org/${esc(s.doi)}">${esc(s.doi)}</a>` : ""}</td><td>${esc(s.dataset)}</td></tr>`).join("") + "</tbody>";
+  }
+  document.getElementById("q").addEventListener("input", render);
+  sel.addEventListener("change", render);
+  render();
+})();
+</script>
+</body>
+</html>

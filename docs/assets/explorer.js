@@ -1,0 +1,814 @@
+/* FATLAS data explorer */
+(function () {
+  "use strict";
+  const M = window.FatMethods;
+  const $ = s => document.querySelector(s);
+
+  const PALETTE = ["#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2",
+    "#17becf", "#bcbd22", "#7f7f7f"];
+  const OTHER = "#b9c0c8";
+  const MAX_GROUPS = 10;
+  const LINE_STYLE = {
+    iiw: { mean: "solid", char: "dash", w: 2.5 },
+    ec3: { char: "dashdot" },
+    e739: { mean: "solid", w: 1.2 },
+    bayes: { mean: "longdash", char: "dash", w: 2 },
+    hcy: { char: "solid", w: 2 },
+  };
+  const BAYES_MAX = 2500;
+
+  const TABS = {
+    sn: {
+      file: "data/sn.json", x: "N", y: "stress_range_MPa",
+      facets: ["dataset", "material_class", "process", "condition", "detail"],
+      colorBy: ["material_class", "dataset", "process", "condition", "detail", "fy_band", "loading", "material", "source", "R"],
+      defaultColor: "material_class",
+    },
+    en: {
+      file: "data/en.json", x: "N", y: "strain_amp",
+      facets: ["dataset", "material_class", "process", "condition"],
+      colorBy: ["material_class", "dataset", "process", "condition", "material", "source", "R"],
+      defaultColor: "material_class",
+    },
+    dadn: {
+      file: "data/dadn.json", x: "dK_MPa_sqrtm", y: "dadN_m_per_cycle",
+      facets: ["dataset", "material_class", "process", "condition"],
+      colorBy: ["material_class", "dataset", "material", "source", "series", "R"],
+      defaultColor: "material_class",
+    },
+  };
+
+  const LABELS = {
+    dataset: "Dataset", material_class: "Material class", process: "Process", condition: "Condition / post-treatment",
+    detail: "Welded detail", material: "Material", source: "Source", series: "Test series", R: "R ratio", fy_band: "Yield strength band", loading: "Specimen loading",
+  };
+
+  const PRESETS = [
+    { tab: "sn", name: "Welded: as-welded", facets: { dataset: v => v === "HCY-welded", condition: v => v === "AW" }, color: "detail", methods: ["iiw", "ec3", "bayes"] },
+    { tab: "sn", name: "Welded: TIG dressed", facets: { dataset: v => v === "HCY-welded", condition: v => /^TIG/.test(v) }, color: "detail", methods: ["iiw", "hcy"] },
+    { tab: "sn", name: "Welded: HFMI / UIT", facets: { dataset: v => v === "HCY-welded", condition: v => !/^(AW|TIG)/.test(v) }, color: "detail", methods: ["iiw", "hcy"] },
+    { tab: "sn", name: "TIG classes (Yıldırım 2015)", ptw: { treat: "tig" }, R: [0, 0.15], color: "fy_band", methods: ["hcy"] },
+    { tab: "sn", name: "HFMI classes (Yıldırım and Marquis 2012)", ptw: { treat: "hfmi" }, R: [0, 0.15], color: "fy_band", methods: ["hcy"] },
+    { tab: "sn", name: "FSW aluminium butt joints", facets: { dataset: v => v === "Kowalski2026-FSW" }, color: "condition", methods: ["iiw", "bayes"] },
+    { tab: "sn", name: "S460NL cruciform joints", facets: { dataset: v => v === "Seitl2025-S460", process: v => v === "welded" }, color: "condition", methods: ["iiw", "ec3", "bayes"] },
+    { tab: "sn", name: "Longitudinal gussets, as-welded (Ono et al. 2021)", facets: { dataset: v => v === "Ono2021-gusset" }, color: "fy_band",
+      sketches: [["g_ax", "g_fl", "g_pl", "g_beam"], ["wd_fn", "wd_fr", "wd_p", "wd_g"]],
+      sketchNote: "Specimen types and weld end details in this set (not to scale). Colour by specimen loading to compare them; L, W, T and the weld end type of each test are in the notes column of the CSV download.", methods: ["iiw", "ec3", "bayes"] },
+    { tab: "sn", name: "Deng 2025: as-welded steel", facets: { dataset: v => v === "Deng2025-welded", material_class: v => v === "steel", condition: v => v === "AW" }, color: "detail", methods: ["iiw", "ec3", "bayes"] },
+    { tab: "sn", name: "Deng 2025: welded aluminium", facets: { dataset: v => v === "Deng2025-welded", material_class: v => v === "aluminium" }, color: "condition", methods: ["iiw", "bayes"] },
+    { tab: "sn", name: "Mooring chains", facets: { dataset: v => v === "HCY-mooring" }, color: "detail", methods: ["ec3", "e739"] },
+    { tab: "sn", name: "AM Ti-6Al-4V, R = −1", material: "Ti-6Al-4V", R: [-1, -1], yaxis: "amp", color: "dataset", methods: ["e739", "bayes"] },
+    { tab: "sn", name: "AM AlSi10Mg, R = −1", material: "AlSi10Mg", R: [-1, -1], yaxis: "amp", color: "process", methods: ["e739", "bayes"] },
+    { tab: "sn", name: "AM 316L, R = −1", material: "316L", R: [-1, -1], yaxis: "amp", color: "process", methods: ["e739", "bayes"] },
+    { tab: "sn", name: "AM framework: 4 alloys", facets: { dataset: v => v === "FatigueData-AM2022" }, materials: ["Ti-6Al-4V", "AlSi10Mg", "316L", "IN718"], yaxis: "amp", color: "material", scope: "groups", methods: ["amf"] },
+    { tab: "sn", name: "High-entropy alloys", facets: { material_class: v => v === "high-entropy / MPEA" }, color: "material", methods: ["e739"] },
+    { tab: "en", name: "AM steels (ε-N)", facets: { dataset: v => v === "FatigueData-AM2022", material_class: v => v === "steel" }, color: "material", methods: ["e739"] },
+    { tab: "en", name: "Wrought metals, axial (Chen 2024)", facets: { dataset: v => v === "Chen2024" }, color: "material", methods: ["e739", "bayes"] },
+    { tab: "dadn", name: "Virkler 2024-T3", facets: { dataset: v => v === "Virkler1979" }, color: "material", methods: ["paris", "pref"] },
+    { tab: "dadn", name: "AM Ti-6Al-4V crack growth", material: "Ti-6Al-4V", color: "source", methods: ["paris"] },
+  ];
+
+  const state = {
+    tab: "sn", data: {}, rows: [], filtered: [], facets: {}, colorBy: "material_class",
+    sources: {}, results: [], fitTraces: [], methods: new Set(), opts: {}, edited: new Set(), ptw: { treat: "", det: "", band: "" },
+  };
+
+  // ------------------------------------------------------------- loading
+  async function loadJSON(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    return r.json();
+  }
+
+  function decode(tbl) {
+    const { n, cols, lookup } = tbl;
+    const keys = Object.keys(cols);
+    const rows = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = {};
+      for (const k of keys) {
+        const v = cols[k][i];
+        o[k] = lookup[k] ? lookup[k][v] : v;
+      }
+      rows[i] = o;
+    }
+    return rows;
+  }
+
+  async function ensureTab(tab) {
+    if (!state.data[tab]) {
+      $("#count").textContent = "Loading data…";
+      const rows = decode(await loadJSON(TABS[tab].file));
+      for (const r of rows) {
+        r.source = (state.sources[r.source_id] || {}).citation || r.source_id;
+        r.series = r.series_id;
+      }
+      state.data[tab] = rows;
+    }
+    return state.data[tab];
+  }
+
+  // ------------------------------------------------------------- facets
+  function buildFacets() {
+    const cfg = TABS[state.tab], rows = state.rows;
+    const host = $("#facets");
+    host.innerHTML = "";
+    for (const f of cfg.facets) {
+      const counts = new Map();
+      for (const r of rows) counts.set(r[f], (counts.get(r[f]) || 0) + 1);
+      const values = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a));
+      if (!state.facets[f]) state.facets[f] = new Set();
+      const sel = state.facets[f];
+      const box = document.createElement("div");
+      box.innerHTML = `<h3>${LABELS[f]}</h3>`;
+      if (values.length > 8) {
+        const s = document.createElement("input");
+        s.className = "facet-search"; s.placeholder = `Filter ${values.length} values…`;
+        s.addEventListener("input", () => {
+          const q = s.value.toLowerCase();
+          list.querySelectorAll("label").forEach(l => {
+            l.style.display = l.dataset.v.toLowerCase().includes(q) ? "" : "none";
+          });
+        });
+        box.appendChild(s);
+      }
+      const list = document.createElement("div");
+      list.className = "facet";
+      for (const v of values) {
+        const lab = document.createElement("label");
+        lab.dataset.v = v;
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.checked = sel.has(v);
+        cb.addEventListener("change", () => { cb.checked ? sel.add(v) : sel.delete(v); refresh(); });
+        lab.appendChild(cb);
+        const t = document.createElement("span"); t.textContent = v || "(blank)";
+        lab.appendChild(t);
+        const c = document.createElement("span"); c.className = "c"; c.textContent = counts.get(v);
+        lab.appendChild(c);
+        list.appendChild(lab);
+      }
+      box.appendChild(list);
+      const act = document.createElement("div");
+      act.className = "facet-actions";
+      act.innerHTML = `<a>clear</a><span class="note">${sel.size ? sel.size + " selected" : "all"}</span>`;
+      act.querySelector("a").addEventListener("click", () => { sel.clear(); buildFacets(); refresh(); });
+      box.appendChild(act);
+      host.appendChild(box);
+    }
+  }
+
+  function applyFilters() {
+    const qm = $("#q-material").value.trim().toLowerCase();
+    const qs = $("#q-source").value.trim().toLowerCase();
+    const rmin = parseFloat($("#r-min").value), rmax = parseFloat($("#r-max").value);
+    const fs = TABS[state.tab].facets.filter(f => state.facets[f] && state.facets[f].size);
+    state.filtered = state.rows.filter(r => {
+      for (const f of fs) if (!state.facets[f].has(r[f])) return false;
+      if (qm && !String(r.material).toLowerCase().includes(qm)) return false;
+      if (state.materialSet && !state.materialSet.has(r.material)) return false;
+      if (qs && !String(r.source).toLowerCase().includes(qs)) return false;
+      if (!isNaN(rmin) && !(r.R != null && r.R >= rmin)) return false;
+      if (!isNaN(rmax) && !(r.R != null && r.R <= rmax)) return false;
+      if (state.tab === "sn" && !ptwPass(r)) return false;
+      return true;
+    });
+  }
+
+  // ----------------------------------- post-weld treatment class filter
+  // Filters matching the grade-dependent classes: treatment (TIG dressing as in
+  // Yıldırım 2015, HFMI as in Yıldırım and Marquis 2012), detail and yield band.
+  function ptwPass(r) {
+    const p = state.ptw, C = window.FatCodes;
+    if (!p.treat && !p.det && p.band === "") return true;
+    const t = treatOf(r);
+    if (p.treat && (p.treat === "any" ? !t : t !== p.treat)) return false;
+    if (p.det && C.detailKey(r.detail) !== p.det) return false;
+    if (p.band !== "" && !(r.fy_MPa > 0 && C.fyBand(r.fy_MPa) === +p.band)) return false;
+    return true;
+  }
+  function buildPtw() {
+    const host = $("#ptw-box");
+    if (state.tab !== "sn" || !window.FatCodes) { host.innerHTML = ""; return; }
+    const p = state.ptw, C = window.FatCodes;
+    const sel = (id, opts, v) => `<select id="${id}">` + opts.map(([k, l]) => `<option value="${k}" ${String(v) === String(k) ? "selected" : ""}>${l}</option>`).join("") + "</select>";
+    host.innerHTML = `<h3>Post-weld treatment classes</h3>
+      <div class="ptw">
+        <label><span>Treatment</span> ${sel("ptw-treat", [["", "all data"], ["tig", "TIG dressing (Yıldırım 2015)"], ["hfmi", "HFMI (Yıldırım and Marquis 2012)"], ["any", "TIG or HFMI"]], p.treat)}</label>
+        <label><span>Detail</span> ${sel("ptw-det", [["", "all"], ["long", "longitudinal attachment"], ["trans", "transverse non-load-carrying"], ["tjoint", "T-joint"], ["butt", "butt weld"]], p.det)}</label>
+        <label><span>Yield strength f<sub>y</sub> (MPa)</span> ${sel("ptw-band", [["", "all"], ...C.FY_BANDS.map((b, i) => [i, b])], p.band)}</label>
+        <p class="note">Selecting a treatment keeps TIG dressing (plain and robotised) or HFMI points, sets R to 0–0.15 and switches on the grade-dependent class curves.</p>
+        <div id="ptw-sketch"></div>
+      </div>`;
+    const on = () => {
+      const was = !!(p.treat || p.det || p.band !== "");
+      p.treat = $("#ptw-treat").value; p.det = $("#ptw-det").value; p.band = $("#ptw-band").value;
+      const now = !!(p.treat || p.det || p.band !== "");
+      if (now && !was) {
+        if ($("#r-min").value === "") $("#r-min").value = 0;
+        if ($("#r-max").value === "") $("#r-max").value = 0.15;
+        state.methods.add("hcy");
+        if (state.colorBy === "material_class") { state.colorBy = "fy_band"; $("#color-by").value = "fy_band"; }
+      }
+      refresh();
+    };
+    const sketch = () => {
+      if (window.FatSketch) $("#ptw-sketch").innerHTML = p.det ? FatSketch.figure(p.det)
+        : `<div class="sketch-row small">${["long", "trans", "tjoint", "butt"].map((t) => FatSketch.figure(t)).join("")}</div>`;
+    };
+    sketch();
+    for (const id of ["#ptw-treat", "#ptw-det", "#ptw-band"]) $(id).addEventListener("change", () => { on(); sketch(); });
+  }
+
+  // ------------------------------------------------------------- grouping
+  function groupKey(r) {
+    const k = state.colorBy;
+    if (k === "fy_band") return r.fy_MPa > 0 && window.FatCodes ? `fy ${window.FatCodes.FY_BANDS[window.FatCodes.fyBand(r.fy_MPa)]} MPa` : "fy unknown";
+    if (k === "R") return r.R == null ? "R unknown" : `R = ${r.R}`;
+    return r[k] || "(blank)";
+  }
+
+  function groups(rows) {
+    const m = new Map();
+    for (const r of rows) {
+      const k = groupKey(r);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(r);
+    }
+    const sorted = [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+    const top = sorted.slice(0, MAX_GROUPS).map(([k, v], i) => ({ key: k, rows: v, color: PALETTE[i] }));
+    const rest = sorted.slice(MAX_GROUPS).flatMap(([, v]) => v);
+    if (rest.length) top.push({ key: `other (${sorted.length - MAX_GROUPS} groups)`, rows: rest, color: OTHER, other: true });
+    return top;
+  }
+
+  // ------------------------------------------------------------- plotting
+  const ampDiv = () => (state.tab === "sn" && $("#yaxis").value === "amp" ? 2 : 1);
+
+  function hover(r) {
+    const parts = [
+      `<b>${esc(r.material)}</b> · ${esc(r.material_class)}`,
+      [r.process, r.condition, r.detail].filter(Boolean).map(esc).join(" · "),
+      r.R != null ? `R = ${r.R}` : "",
+      esc(r.source),
+    ];
+    return parts.filter(Boolean).join("<br>");
+  }
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  }
+
+  function axisTitles() {
+    if (state.tab === "sn") return { x: "Cycles to failure N", y: ampDiv() === 2 ? "Stress amplitude σa [MPa]" : "Stress range Δσ [MPa]" };
+    if (state.tab === "en") return { x: "Cycles to failure N", y: "Strain amplitude εa [–]" };
+    return { x: "Stress intensity factor range ΔK [MPa·m^0.5]", y: "Crack growth rate da/dN [m/cycle]" };
+  }
+
+  function draw() {
+    const cfg = TABS[state.tab];
+    const showRO = $("#show-runouts").checked;
+    const div = ampDiv();
+    const traces = [];
+    for (const g of groups(state.filtered)) {
+      const fail = g.rows.filter(r => !r.runout), ro = g.rows.filter(r => r.runout);
+      const mk = (rs, symbol, name, show) => ({
+        type: "scattergl", mode: "markers", name, legendgroup: g.key, showlegend: show,
+        x: rs.map(r => r[cfg.x]), y: rs.map(r => r[cfg.y] / div),
+        text: rs.map(hover), hovertemplate: "%{text}<br>(%{x:.4g}, %{y:.4g})<extra></extra>",
+        marker: { color: g.color, size: state.tab === "dadn" ? 4 : 6, symbol, opacity: 0.75,
+          line: { width: symbol.includes("open") ? 1.5 : 0, color: g.color } },
+      });
+      traces.push(mk(fail, "circle", `${g.key} (${g.rows.length})`, true));
+      if (showRO && ro.length) traces.push(mk(ro, "triangle-right-open", `${g.key} run-outs`, false));
+    }
+    // keep the axes on the data: steep fitted lines must not stretch the view
+    let ylo = Infinity, yhi = -Infinity;
+    for (const tr of traces) for (const v of tr.y) if (v > 0) { if (v < ylo) ylo = v; if (v > yhi) yhi = v; }
+    traces.push(...state.fitTraces);
+    const t = axisTitles();
+    const layout = {
+      margin: { l: 70, r: 20, t: 36, b: 55 },
+      xaxis: { type: "log", title: t.x, exponentformat: "power", gridcolor: "#eceff3" },
+      yaxis: { type: "log", title: t.y, exponentformat: "power", gridcolor: "#eceff3",
+        ...(isFinite(ylo) ? { range: [Math.log10(ylo) - 0.15, Math.log10(yhi) + 0.15] } : {}) },
+      legend: { font: { size: 11 }, itemsizing: "constant" },
+      hoverlabel: { align: "left" }, plot_bgcolor: "#fff", paper_bgcolor: "#fff",
+    };
+    Plotly.react("plot", traces, layout, { responsive: true, displaylogo: false,
+      toImageButtonOptions: { format: "png", filename: "fatlas-plot", scale: 2 } });
+    const nro = state.filtered.filter(r => r.runout).length;
+    $("#count").textContent = `${state.filtered.length.toLocaleString()} points` +
+      (state.tab !== "dadn" ? ` (${nro.toLocaleString()} run-outs)` : "") +
+      ` · ${new Set(state.filtered.map(r => r.source_id)).size} sources`;
+  }
+
+  // ------------------------------------------------------------- methods
+  function selectionFacts(rows) {
+    const n = rows.length || 1;
+    const share = pred => rows.filter(pred).length / n;
+    return {
+      n: rows.length,
+      welded: share(r => r.process === "welded"),
+      steel: share(r => r.material_class === "steel"),
+      alu: share(r => r.material_class === "aluminium"),
+      am: share(r => /^AM/.test(r.process)),
+      fy: share(r => r.fy_MPa > 0 && r.R != null),
+      treated: share(r => treatOf(r) != null),
+      runouts: rows.filter(r => r.runout).length,
+      lowRaw: share(r => r.process === "welded" && r.condition === "AW" && r.R != null && r.R < 0.5),
+    };
+  }
+
+  /** Post-weld treatment covered by the grade-dependent classes. TIG welded
+   *  joints, TIG after cracking and combined treatments are left out. */
+  function treatOf(r) {
+    const c = String(r.condition || "");
+    if (/^TIG( \(Robotized\))?$/.test(c)) return "tig";
+    if (/^(HFMI|UIT|UP|UIT \/ UP|UIT S1|HiFIT S1|HFIP C\d)$/.test(c)) return "hfmi";
+    return null;
+  }
+
+  function methodDefs() {
+    const f = selectionFacts(state.filtered);
+    const welded = f.welded > 0.999, someWelded = f.welded > 0;
+    const steel = f.steel > 0.999;
+    if (state.tab === "sn") {
+      const weldPrior = welded;
+      const rsNote = f.lowRaw > 0.5 ? " Small as-welded specimens tested at R < 0.5 carry lower residual stresses than real structures; IIW asks to lower FAT from R = 0 tests by about 20 % (not applied here)." : "";
+      return [
+        {
+          id: "iiw", name: "IIW recommendations",
+          status: welded && (steel || f.alu > 0.999) ? ["ok", "Welded joints, nominal stress range. Slope m = 3, 95 % survival at 75 % confidence, FAT class. Failures between 10⁴ and 10⁷ cycles and below yield." + rsNote]
+            : someWelded ? ["warn", "Selection mixes welded and non-welded data; filter to welded joints for a valid FAT class."]
+              : ["na", "IIW nominal-stress FAT classes apply to welded joints."],
+          opts: [["free", "free slope", "checkbox"]],
+        },
+        {
+          id: "ec3", name: "Eurocode 3, EN 1993-1-9:2025",
+          status: steel && f.am === 0 ? ["ok", "Steel constructional details. Characteristic Δσc at 2·10⁶ (m = 3), detail category; curve with m = 5 above 5·10⁶. Failures between 10⁴ and 10⁷ cycles and below yield." + rsNote]
+            : steel ? ["warn", "Additively manufactured steel is outside the scope of EN 1993-1-9:2025."]
+              : ["na", "EN 1993-1-9:2025 covers structural steel details."],
+        },
+        {
+          id: "e739", name: "ASTM E739 regression",
+          status: ["ok", `Linear log N – log S fit with 95 % confidence band. Run-outs are excluded${f.runouts ? ` (${f.runouts} here)` : ""}.`],
+        },
+        {
+          id: "amf", name: "Yıldırım AM framework: SWT + yield correction + Bayesian",
+          status: f.am > 0.999 && f.fy > 0.2 ? ["ok", `From the AM paper: life and yield filters, SWT load-ratio correction, yield strength correction (optimised α), Bayesian model with epistemic and aleatoric bands. Fit per material. ${Math.round(100 * f.fy)} % of points have yield strength and R; the rest are skipped.`]
+            : f.fy > 0.2 ? ["warn", "Developed for additively manufactured alloys; other data can be run but are outside the paper's validation."]
+              : ["na", "Needs yield strength and R for most points (the AM database has them)."],
+          opts: [["exro", "exclude run-outs", "checkbox"]],
+        },
+        {
+          id: "hcy", name: "Grade-dependent FAT classes for TIG and HFMI (Yıldırım 2015; Yıldırım and Marquis 2012)",
+          status: f.treated > 0 ? ["ok", `Design curve of each detail and yield strength band (TIG m = 4, HFMI m = 5, 0 ≤ R ≤ 0.15) with the share of failures on or above it. ${Math.round(100 * f.treated)} % of the selection is TIG dressed or HFMI treated.`]
+            : ["na", "Applies to TIG dressed and HFMI treated steel joints with known detail and yield strength."],
+        },
+        {
+          id: "bayes", name: "Bayesian, censored run-outs",
+          status: ["ok", "Run-outs enter as censored data. Prior on the slope m; 95 % survival at 75 % credibility."],
+          opts: [["m0", "prior m", "number", weldPrior ? 3 : 6], ["sm", "± sd", "number", weldPrior ? 0.5 : 4]],
+        },
+      ];
+    }
+    if (state.tab === "en") {
+      return [
+        { id: "e739", name: "ASTM E739 regression", status: ["ok", "Linear log N – log εa fit with 95 % confidence band; run-outs excluded."] },
+        { id: "bayes", name: "Bayesian, censored run-outs", status: ["ok", "Censored log-normal regression of log N on log εa."],
+          opts: [["m0", "prior slope", "number", 2], ["sm", "± sd", "number", 5]] },
+      ];
+    }
+    return [
+      { id: "paris", name: "Paris law fit", status: ["ok", "Least-squares fit of log da/dN on log ΔK over the selection."] },
+      {
+        id: "pref", name: "IIW reference crack growth law",
+        status: steel ? ["ok", "Steel: C = 1.65·10⁻¹¹, m = 3 (da/dN in m/cycle, ΔK in MPa√m)."] : f.alu > 0.999 ? ["ok", "Aluminium: C = 4.46·10⁻¹⁰, m = 3 (m/cycle, MPa√m)."]
+          : ["na", "Reference laws are given for steel and aluminium."],
+      },
+    ];
+  }
+
+  // short plain-language description of each method, with the page that explains it
+  const TIPS = {
+    iiw: ["Fits log N against log Δσ with the slope fixed at m = 3 (or free), shifts the line down to 95 % survival at 75 % confidence and reads the stress range at 2·10⁶ cycles. That value is the FAT class.", "methods-iiw.html"],
+    ec3: ["The Eurocode 3 version of the same idea: the characteristic stress range Δσc at 2·10⁶ cycles, rounded down to a detail category, with the design curve m = 3 up to 5·10⁶ cycles and m = 5 beyond.", "methods-ec3.html"],
+    e739: ["Least-squares line through log N and log S with the confidence band of the mean curve. It describes the data; it is not a design curve. Run-outs are left out.", "methods-astm.html"],
+    amf: ["The method of the AM paper: SWT correction brings all R ratios onto one curve, a yield strength correction removes part of the scatter between builds, and a Bayesian model gives the median curve with its uncertainty bands.", "methods-am.html"],
+    hcy: ["Draws the FAT class proposed for each treatment (TIG, HFMI), detail and steel grade, and counts how many failures lie on or above it. Points above the curve mean the class is on the safe side for those tests.", "methods-iiw.html#grade"],
+    bayes: ["Fits the S-N line by Bayesian inference. Run-outs count as 'life longer than tested' instead of being dropped, and a prior on the slope keeps small data sets from giving unrealistic slopes.", "methods-bayes.html"],
+    paris: ["Straight line through log da/dN and log ΔK, giving the Paris constants C and m of the selection.", "methods-crack.html"],
+    pref: ["The IIW design crack growth law (m = 3) for steel or aluminium, drawn for comparison with the data.", "methods-crack.html"],
+  };
+
+  function buildMethods() {
+    const host = $("#methods");
+    host.innerHTML = "";
+    for (const d of methodDefs()) {
+      const [st, why] = d.status;
+      const el = document.createElement("div");
+      el.className = "method" + (st === "na" ? " na" : "");
+      const checked = state.methods.has(d.id) && st !== "na";
+      const tip = TIPS[d.id];
+      el.innerHTML = `<label><input type="checkbox" ${checked ? "checked" : ""} ${st === "na" ? "disabled" : ""}> ${d.name}${tip ? ` <span class="tip" tabindex="0" aria-label="${tip[0]}">?<span class="tip-box">${tip[0]} <a href="${tip[1]}">Read more</a></span></span>` : ""}</label>
+        <div class="why ${st}">${why}</div>`;
+      const cb = el.querySelector("input");
+      cb.addEventListener("change", () => { cb.checked ? state.methods.add(d.id) : state.methods.delete(d.id); runMethods(); });
+      if (d.opts) {
+        const o = document.createElement("div");
+        o.className = "opts";
+        for (const [key, lab, type, def] of d.opts) {
+          const id = `${d.id}.${key}`;
+          if (state.opts[id] === undefined || !state.edited.has(id)) state.opts[id] = type === "checkbox" ? (state.opts[id] || false) : def;
+          const inp = document.createElement("input");
+          inp.type = type;
+          if (type === "checkbox") inp.checked = state.opts[id]; else { inp.value = state.opts[id]; inp.step = "0.1"; }
+          inp.addEventListener("change", () => {
+            state.opts[id] = type === "checkbox" ? inp.checked : parseFloat(inp.value);
+            state.edited.add(id);
+            runMethods();
+          });
+          const l = document.createElement("label");
+          l.style.fontWeight = "400";
+          l.append(inp, " " + lab);
+          o.appendChild(l);
+        }
+        el.appendChild(o);
+      }
+      host.appendChild(el);
+    }
+    buildOverlay();
+  }
+
+  function buildOverlay() {
+    const host = $("#overlay-wrap");
+    if (state.tab !== "sn") { host.innerHTML = ""; return; }
+    const opt = list => `<option value="">none</option>` + list.map(v => `<option ${state.opts["ov." + (list === M.IIW_FAT ? "iiw" : "ec3")] == v ? "selected" : ""}>${v}</option>`).join("");
+    host.innerHTML = `<b>Design curve overlay</b>
+      <label>IIW FAT <select id="ov-iiw">${opt(M.IIW_FAT)}</select></label>
+      <label>EN 1993-1-9:2025 category <select id="ov-ec3">${opt(M.EC3_CAT)}</select></label>`;
+    $("#ov-iiw").addEventListener("change", e => { state.opts["ov.iiw"] = e.target.value; runMethods(); });
+    $("#ov-ec3").addEventListener("change", e => { state.opts["ov.ec3"] = e.target.value; runMethods(); });
+  }
+
+  function fitGroups() {
+    if (document.querySelector("input[name=scope]:checked").value === "pooled") {
+      return [{ key: "Selection", rows: state.filtered, color: "#12161c" }];
+    }
+    return groups(state.filtered).filter(g => !g.other);
+  }
+
+  function thin(rows, max) {
+    if (rows.length <= max) return { rows, thinned: false };
+    const step = rows.length / max, out = [];
+    for (let i = 0; i < max; i++) out.push(rows[Math.floor(i * step)]);
+    return { rows: out, thinned: true };
+  }
+
+  let runToken = 0;
+  function runMethods() {
+    const token = ++runToken;
+    state.results = []; state.fitTraces = [];
+    const div = ampDiv();
+    const tab = state.tab;
+    const active = methodDefs().filter(d => state.methods.has(d.id) && d.status[0] !== "na");
+    const jobs = [];
+    const curveTrace = (c, g, name, dash, width = 2) => ({
+      type: "scatter", mode: "lines", name, legendgroup: "fit-" + g.key, showlegend: false,
+      x: c.N || c.dadN && c.dK, y: c.S ? c.S.map(v => v / div) : c.dadN,
+      line: { color: g.color, dash, width }, hoverinfo: "name",
+    });
+
+    for (const g of fitGroups()) {
+      if (tab === "sn") {
+        const pts = g.rows.map(r => ({ S: r.stress_range_MPa, N: r.N, runout: r.runout, R: r.R, fy: r.fy_MPa }))
+          .filter(p => p.S > 0 && p.N > 0);
+        for (const d of active) {
+          if (d.id === "hcy") { jobs.push(() => runHcy(d, g, div)); continue; }
+          jobs.push(() => {
+            let r;
+            if (d.id === "iiw") r = M.iiw(pts, { free: !!state.opts["iiw.free"] });
+            if (d.id === "ec3") r = M.ec3(pts);
+            if (d.id === "e739") r = M.astmE739(pts);
+            if (d.id === "bayes") {
+              const t = thin(pts, BAYES_MAX);
+              r = M.bayesCensored(t.rows, { m0: state.opts["bayes.m0"], sm: state.opts["bayes.sm"] });
+              if (r.ok && t.thinned) r.note = `fitted to ${BAYES_MAX} of ${pts.length} points`;
+            }
+            if (d.id === "amf") {
+              const ap = g.rows.map(x => ({ Sa: x.stress_range_MPa / 2, N: x.N, R: x.R, fy: x.fy_MPa, runout: x.runout }))
+                .filter(x => x.fy > 0 && x.R != null && x.R < 1 && x.Sa > 0 && x.N > 0);
+              const t = thin(ap, 3000);
+              r = M.amFramework(t.rows, { iters: t.rows.length > 1500 ? 4000 : 8000, excludeRunouts: !!state.opts["amf.exro"] });
+              if (r.ok && t.thinned) r.note = `fitted to 3000 of ${ap.length} points`;
+              record(d, g, r);
+              if (!r.ok) return;
+              const k = div === 2 ? 1 : 2;        // curves are amplitudes; plot in the displayed measure
+              const tr = (c, name, dash, w = 2) => ({ type: "scatter", mode: "lines", name, showlegend: false,
+                x: c.N, y: c.S.map(v => v * k), line: { color: g.color, dash, width: w }, hoverinfo: "name" });
+              state.fitTraces.push({ type: "scattergl", mode: "markers", name: r.alpha >= 5e-4 ? `${g.key}: corrected (SWT + yield)` : `${g.key}: corrected (SWT; yield correction off, α = 0)`,
+                x: r.corrected.map(p => p.N), y: r.corrected.map(p => p.Sc * k), showlegend: true,
+                marker: { color: g.color, symbol: "x", size: 5, opacity: 0.6 }, hoverinfo: "name" });
+              state.fitTraces.push(tr(r.curves.mean, `AM framework: ${g.key} posterior mean`, "solid", 3));
+              state.fitTraces.push(tr(r.curves.elo, `AM framework: ${g.key} epistemic 95 %`, "dot", 1.5));
+              state.fitTraces.push(tr(r.curves.ehi, `AM framework: ${g.key} epistemic 95 %`, "dot", 1.5));
+              state.fitTraces.push(tr(r.curves.plo, `AM framework: ${g.key} predictive 95 % (aleatoric + epistemic)`, "dash", 1.5));
+              state.fitTraces.push(tr(r.curves.phi, `AM framework: ${g.key} predictive 95 % (aleatoric + epistemic)`, "dash", 1.5));
+              state.fitTraces.push(tr(r.curves.ref, `AM framework: ${g.key} reference S-N (SWT, robust fit)`, "longdashdot", 1.5));
+              r.S2e6 *= 2; r.S2e6k *= 2;          // table shows ranges; renderResults divides for amplitude view
+              r.m = r.ref.m;
+              r.s = null;
+              r.nFail = r.nUsed; r.nRunout = 0;
+              r.note = `${r.note ? r.note + "; " : ""}${r.alpha >= 5e-4 ? `α = ${r.alpha.toFixed(4)}` : "yield strength correction gives no improvement for this selection (α = 0) and is switched off"}, ref. σa,50 = ${r.ref.S50.toFixed(0)} MPa, ` +
+                `${(100 * r.coverage).toFixed(0)} % of points inside the 95 % band, BLR benchmark σa = ${r.blrS2e6.toFixed(0)} MPa`;
+              return;
+            }
+            if (d.id === "bayes" && r.ok && methodDefs()[0].status[0] !== "na" && r.S2e6k) {
+              r.cls = M.classBelow(r.S2e6k, M.IIW_FAT); r.approx = true;
+            }
+            record(d, g, r);
+            if (!r.ok) return;
+            const st = LINE_STYLE[d.id];
+            if (d.id === "ec3") {
+              // draw the resulting EN 1993-1-9:2025 design curve for the evaluated category
+              const cat = r.cls || 36, Ns = [];
+              for (let i = 0; i <= 60; i++) Ns.push(10 ** (3.5 + 5.5 * i / 60));
+              state.fitTraces.push({ type: "scatter", mode: "lines", name: `${d.name}: ${g.key} Δσc ${cat}`, showlegend: false,
+                x: Ns, y: Ns.map(n => M.ec3CurveS(cat, n) / div), line: { color: g.color, dash: st.char, width: 2 }, hoverinfo: "name" });
+              return;
+            }
+            state.fitTraces.push(curveTrace(r.curves.mean, g, `${d.name}: ${g.key} mean`, st.mean, st.w));
+            if (r.curves.char) state.fitTraces.push(curveTrace(r.curves.char, g, `${d.name}: ${g.key} characteristic`, st.char));
+            if (r.curves.lower) {
+              state.fitTraces.push(curveTrace(r.curves.lower, g, `${d.name}: ${g.key} 95 % band`, "dot", 1));
+              state.fitTraces.push(curveTrace(r.curves.upper, g, `${d.name}: ${g.key} 95 % band`, "dot", 1));
+            }
+          });
+        }
+      } else if (tab === "en") {
+        const pts = g.rows.map(r => ({ E: r.strain_amp, N: r.N, runout: r.runout })).filter(p => p.E > 0 && p.N > 0);
+        for (const d of active) {
+          jobs.push(() => {
+            const r = d.id === "e739" ? M.astmE739(pts, { xKey: "E" })
+              : M.bayesCensored(thin(pts, BAYES_MAX).rows, { xKey: "E", m0: state.opts["bayes.m0"], sm: state.opts["bayes.sm"] });
+            record(d, g, r);
+            if (!r.ok) return;
+            const toE = c => ({ N: c.N, S: c.S });   // S holds the x quantity (strain) here
+            state.fitTraces.push(curveTrace(toE(r.curves.mean), g, `${d.name}: ${g.key}`, "solid"));
+            if (r.curves.lower) {
+              state.fitTraces.push(curveTrace(toE(r.curves.lower), g, `${d.name}: band`, "dot", 1));
+              state.fitTraces.push(curveTrace(toE(r.curves.upper), g, `${d.name}: band`, "dot", 1));
+            }
+          });
+        }
+      } else {
+        const pts = g.rows.map(r => ({ dK: r.dK_MPa_sqrtm, dadN: r.dadN_m_per_cycle }));
+        for (const d of active) {
+          if (d.id !== "paris") continue;
+          jobs.push(() => {
+            const r = M.paris(pts);
+            record(d, g, r);
+            if (r.ok) state.fitTraces.push({ type: "scatter", mode: "lines", name: `Paris fit: ${g.key}`, showlegend: false,
+              x: r.curves.mean.dK, y: r.curves.mean.dadN, line: { color: g.color, width: 2 }, hoverinfo: "name" });
+          });
+        }
+      }
+    }
+
+    // reference / design curves
+    jobs.push(() => {
+      if (tab === "sn") {
+        const Ns = []; for (let i = 0; i <= 60; i++) Ns.push(10 ** (3.5 + 5.5 * i / 60));
+        const fat = state.opts["ov.iiw"], cat = state.opts["ov.ec3"];
+        if (fat) state.fitTraces.push({ type: "scatter", mode: "lines", name: `IIW FAT ${fat}`, x: Ns,
+          y: Ns.map(n => M.iiwCurveS(+fat, n) / div), line: { color: "#000", width: 2.5 } });
+        if (cat) state.fitTraces.push({ type: "scatter", mode: "lines", name: `EN 1993-1-9:2025 Δσc = ${cat}`, x: Ns,
+          y: Ns.map(n => M.ec3CurveS(+cat, n) / div), line: { color: "#555", width: 2.5, dash: "dashdot" } });
+      }
+      if (tab === "dadn" && state.methods.has("pref")) {
+        const f = selectionFacts(state.filtered);
+        const ref = M.parisRef(f.steel > 0.999 ? "steel" : f.alu > 0.999 ? "aluminium" : "");
+        if (ref) state.fitTraces.push({ type: "scatter", mode: "lines", name: `${ref.ref}: C = ${ref.C}, m = ${ref.m}`,
+          x: ref.curve.dK, y: ref.curve.dadN, line: { color: "#000", width: 2.5 } });
+      }
+    });
+
+    $("#busy").textContent = jobs.length > 1 ? "Computing…" : "";
+    let i = 0;
+    (function next() {
+      if (token !== runToken) return;
+      if (i < jobs.length) { jobs[i++](); setTimeout(next, 0); return; }
+      $("#busy").textContent = "";
+      renderResults(); draw();
+    })();
+  }
+
+  /** Grade-dependent classes: one curve per treatment, detail and yield band. */
+  function runHcy(d, g, div) {
+    const C = window.FatCodes, parts = new Map();
+    for (const r of g.rows) {
+      const t = treatOf(r), det = C.detailKey(r.detail);
+      if (!t || !det || !(r.fy_MPa > 0) || !(r.stress_range_MPa > 0) || !(r.N > 0)) continue;
+      if (r.R == null || r.R < 0 || r.R > 0.15) continue;
+      const c = C.hcyClass(t, det, r.fy_MPa);
+      const key = `${t}|${det}|${C.fyBand(r.fy_MPa)}`;
+      if (!parts.has(key)) parts.set(key, { t, det, c, band: C.FY_BANDS[C.fyBand(r.fy_MPa)], rows: [] });
+      parts.get(key).rows.push(r);
+    }
+    if (!parts.size) { record(d, g, { ok: false, reason: "no TIG or HFMI points with detail, yield strength and 0 ≤ R ≤ 0.15" }); return; }
+    const names = { long: "longitudinal", trans: "transverse", tjoint: "T-joint", butt: "butt" };
+    for (const p of parts.values()) {
+      const label = `${g.key} · ${p.t === "tig" ? "TIG" : "HFMI"} ${names[p.det]}, fy ${p.band}`;
+      const fails = p.rows.filter(r => !r.runout);
+      if (!p.c) { record(d, { ...g, key: label }, { ok: false, reason: `no class proposed (${p.rows.length} points)` }); continue; }
+      const { fat, m } = p.c, Sk = fat * (2e6 / 1e7) ** (1 / m);
+      const curveS = n => n <= 1e7 ? fat * (2e6 / n) ** (1 / m) : Sk;
+      const above = fails.filter(r => r.stress_range_MPa >= curveS(r.N)).length;
+      const Ns = []; for (let i = 0; i <= 60; i++) Ns.push(10 ** (3.5 + 5.5 * i / 60));
+      state.fitTraces.push({ type: "scatter", mode: "lines", name: `${label}: FAT ${fat}, m = ${m}`, showlegend: false,
+        x: Ns, y: Ns.map(n => curveS(n) / div), line: { color: g.color, dash: p.t === "tig" ? "solid" : "dot", width: 2 }, hoverinfo: "name" });
+      record(d, { ...g, key: label }, { ok: true, nFail: fails.length, nRunout: p.rows.length - fails.length, m,
+        S2e6: undefined, S2e6k: fat, cls: fat, clsLabel: "FAT " + fat,
+        note: `${above} of ${fails.length} failures on or above the curve` + (p.c.status ? `; status ${p.c.status}` : "") + ` (${p.c.ref})` });
+    }
+  }
+
+  function record(def, g, r) {
+    state.results.push({ method: def.name, id: def.id, group: g.key, color: g.color, r });
+  }
+
+  const fmt = (v, d = 1) => (v == null || !isFinite(v) ? "–" : Number(v).toFixed(d));
+
+  function renderResults() {
+    const tab = state.tab, div = ampDiv();
+    const tbl = $("#results");
+    if (!state.results.length) {
+      tbl.innerHTML = "";
+      $("#res-note").textContent = "Tick one or more methods above to fit the current selection.";
+      return;
+    }
+    const sLab = div === 2 ? "σa" : "Δσ";
+    let head, rows;
+    if (tab === "sn") {
+      head = ["Method", "Group", "Failures", "Run-outs", "m", `${sLab} at 2·10⁶, mean [MPa]`, `${sLab} at 2·10⁶, characteristic [MPa]`, "Class", "s (log N)", "Note"];
+      rows = state.results.map(({ method, group, color, r }) => r.ok ? [
+        method, `<span class="swatch" style="background:${color}"></span>${esc(group)}`, r.nFail, r.nRunout,
+        fmt(r.m, 2) + (r.mCI ? ` [${fmt(r.mCI[0], 2)}, ${fmt(r.mCI[1], 2)}]` : ""),
+        fmt(r.S2e6 / div), fmt(r.S2e6k != null ? r.S2e6k / div : null),
+        r.clsLabel ? r.clsLabel : r.cls ? (r.approx ? "≈ FAT " : method.startsWith("IIW") ? "FAT " : "Δσc ") + r.cls : (r.cls === null ? "below lowest" : "–"),
+        fmt(r.s, 3), esc(r.note || (r.r2 != null ? `R² = ${r.r2.toFixed(3)}` : "")),
+      ] : [method, esc(group), "–", "–", "–", "–", "–", "–", "–", esc(r.reason)]);
+    } else if (tab === "en") {
+      head = ["Method", "Group", "Failures", "Run-outs", "Slope (log N per log ε)", "s (log N)", "Note"];
+      rows = state.results.map(({ method, group, color, r }) => r.ok ? [
+        method, `<span class="swatch" style="background:${color}"></span>${esc(group)}`, r.nFail, r.nRunout,
+        fmt(-r.m, 2) + (r.mCI ? ` [${fmt(-r.mCI[1], 2)}, ${fmt(-r.mCI[0], 2)}]` : ""), fmt(r.s, 3),
+        r.r2 != null ? `R² = ${r.r2.toFixed(3)}` : "",
+      ] : [method, esc(group), "–", "–", "–", "–", esc(r.reason)]);
+    } else {
+      head = ["Method", "Group", "Points", "C [m/cycle, MPa√m]", "m", "s (log da/dN)", "R²"];
+      rows = state.results.map(({ method, group, color, r }) => r.ok ? [
+        method, `<span class="swatch" style="background:${color}"></span>${esc(group)}`, r.n,
+        r.C.toExponential(3), fmt(r.m, 3), fmt(r.s, 3), fmt(r.r2, 3),
+      ] : [method, esc(group), "–", "–", "–", "–", esc(r.reason)]);
+    }
+    tbl.innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map(r => `<tr>${r.map((c, i) => `<td class="${i >= 2 && i < r.length - 1 ? "num" : ""}">${c}</td>`).join("")}</tr>`).join("") + "</tbody>";
+    $("#res-note").textContent = tab === "sn"
+      ? "Characteristic values: 95 % survival probability at 75 % confidence (IIW, EN 1993-1-9:2025) or 75 % posterior credibility (Bayesian). Lines: IIW mean solid, characteristic dashed; EN 1993-1-9:2025 design curve dash-dot; ASTM E739 thin solid with dotted 95 % band; Bayesian median long-dash. Hover a line for its name."
+      : "";
+  }
+
+  // ------------------------------------------------------------- downloads
+  function csv(rows, cols) {
+    const q = v => {
+      const s = v == null ? "" : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    return [cols.join(","), ...rows.map(r => cols.map(c => q(r[c])).join(","))].join("\n");
+  }
+
+  function download(name, text) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  $("#dl-data").addEventListener("click", () => {
+    const cols = Object.keys(state.filtered[0] || {}).filter(c => c !== "series");
+    download(`fatlas-${state.tab}-selection.csv`, csv(state.filtered, cols));
+  });
+  $("#dl-res").addEventListener("click", () => {
+    const rows = state.results.map(({ method, group, r }) => ({
+      method, group, ok: r.ok, n_fail: r.nFail ?? r.n, n_runout: r.nRunout, m: r.m, C: r.C,
+      S2e6_mean: r.S2e6, S2e6_char: r.S2e6k, class: r.cls, s_log: r.s, note: r.note || r.reason || "",
+    }));
+    download(`fatlas-${state.tab}-results.csv`, csv(rows, Object.keys(rows[0] || { method: 1 })));
+  });
+
+  // ------------------------------------------------------------- wiring
+  function refresh() {
+    applyFilters();
+    buildMethods();
+    runMethods();
+  }
+
+  function buildColorBy() {
+    const s = $("#color-by");
+    s.innerHTML = TABS[state.tab].colorBy.map(k => `<option value="${k}">${LABELS[k]}</option>`).join("");
+    if (!TABS[state.tab].colorBy.includes(state.colorBy)) state.colorBy = TABS[state.tab].defaultColor;
+    s.value = state.colorBy;
+  }
+
+  function resetFilters() {
+    showPresetSketch(null);
+    state.facets = {};
+    state.ptw = { treat: "", det: "", band: "" };
+    state.edited.clear();
+    state.materialSet = null;
+    $("#q-material").value = ""; $("#q-source").value = "";
+    $("#r-min").value = ""; $("#r-max").value = "";
+  }
+
+  async function setTab(tab, keep) {
+    state.tab = tab;
+    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    $("#yaxis-wrap").style.display = tab === "sn" ? "" : "none";
+    if (!keep) { resetFilters(); state.methods.clear(); }
+    state.rows = await ensureTab(tab);
+    if (location.hash.slice(1) !== tab) history.replaceState(null, "", "#" + tab);
+    buildColorBy();
+    buildFacets();
+    buildPtw();
+    buildPresets();
+    refresh();
+  }
+
+  function showPresetSketch(p) {
+    const host = $("#preset-sketch");
+    if (!host) return;
+    host.innerHTML = p && p.sketches && window.FatSketch
+      ? p.sketches.map(row => `<div class="sketch-row">${row.map(t => FatSketch.figure(t)).join("")}</div>`).join("") +
+        (p.sketchNote ? `<p class="small muted">${p.sketchNote}</p>` : "")
+      : "";
+  }
+
+  async function applyPreset(p) {
+    resetFilters();
+    showPresetSketch(p);
+    state.methods = new Set(p.methods || []);
+    if (p.color) state.colorBy = p.color;
+    if (state.tab !== p.tab) { state.tab = p.tab; }
+    state.rows = await ensureTab(p.tab);
+    for (const [f, pred] of Object.entries(p.facets || {})) {
+      state.facets[f] = new Set(state.rows.map(r => r[f]).filter(pred));
+    }
+    if (p.material) $("#q-material").value = p.material;
+    if (p.R) { $("#r-min").value = p.R[0]; $("#r-max").value = p.R[1]; }
+    if (p.materials) state.materialSet = new Set(p.materials);
+    if (p.ptw) Object.assign(state.ptw, p.ptw);
+    document.querySelector(`input[name=scope][value=${p.scope || "pooled"}]`).checked = true;
+    $("#yaxis").value = p.yaxis || "range";
+    await setTab(p.tab, true);
+  }
+
+  const slugOf = s => s.toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  function buildPresets() {
+    const host = $("#presets");
+    host.innerHTML = "";
+    for (const p of PRESETS.filter(p => p.tab === state.tab)) {
+      const b = document.createElement("button");
+      b.textContent = p.name;
+      b.addEventListener("click", () => applyPreset(p));
+      host.appendChild(b);
+    }
+  }
+
+  document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  $("#color-by").addEventListener("change", e => { state.colorBy = e.target.value; refresh(); });
+  $("#yaxis").addEventListener("change", () => { renderResults(); runMethods(); });
+  $("#show-runouts").addEventListener("change", draw);
+  document.querySelectorAll("input[name=scope]").forEach(r => r.addEventListener("change", runMethods));
+  let deb;
+  for (const id of ["#q-material", "#q-source", "#r-min", "#r-max"]) {
+    $(id).addEventListener("input", () => { clearTimeout(deb); deb = setTimeout(refresh, 250); });
+  }
+  $("#reset").addEventListener("click", () => { resetFilters(); state.methods.clear(); buildFacets(); buildPtw(); refresh(); });
+
+  (async function init() {
+    try {
+      const src = await loadJSON("data/sources.json");
+      for (const s of src) state.sources[s.source_id] = s;
+      const tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "sn";
+      await setTab(tab);
+      const view = new URLSearchParams(location.search).get("view");
+      const pv = view && PRESETS.find(p => p.tab === tab && slugOf(p.name) === view);
+      if (pv) applyPreset(pv);
+    } catch (e) {
+      $("#count").textContent = "Could not load data: " + e.message;
+      console.error(e);
+    }
+  })();
+})();

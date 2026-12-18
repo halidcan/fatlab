@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data explorer · FATLAS</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css?v=e10">
+</head>
+<body>
+<header class="top"><div class="wrap wide">
+  <a class="brand" href="index.html"><span class="bw">F<span class="at">AT</span><span class="las">LAS</span></span><span class="bsub">Fatigue <span class="las">atlas</span> of metallic structures</span></a>
+  <nav class="nav">
+    <a href="index.html">Home</a>
+    <a class="active" href="explorer.html">Data explorer</a>
+    <a href="multiaxial.html">Multiaxial</a>
+    <a href="methods.html">Methods</a>
+    <a href="sources.html">Sources</a>
+    <a href="about.html">About</a>
+  </nav>
+</div></header>
+
+<div class="explorer">
+  <aside class="side" id="side">
+    <h3>Quick views</h3>
+    <div class="presets" id="presets"></div>
+    <h3>Search</h3>
+    <input type="text" id="q-material" placeholder="Material, e.g. S700, Ti-6Al-4V">
+    <input type="text" id="q-source" placeholder="Source, e.g. Yildirim 2012" style="margin-top:6px">
+    <h3>Stress / load ratio R</h3>
+    <div class="row">
+      <input type="number" id="r-min" step="0.1" placeholder="min">
+      <input type="number" id="r-max" step="0.1" placeholder="max">
+    </div>
+    <div id="ptw-box"></div>
+    <div id="facets"></div>
+    <h3>Options</h3>
+    <label style="font-size:13px"><input type="checkbox" id="show-runouts" checked> Show run-outs</label>
+    <div style="margin-top:10px"><button class="btn light small" id="reset">Reset filters</button></div>
+  </aside>
+
+  <main class="main">
+    <div class="tabs" id="tabs">
+      <button class="tab" data-tab="sn">S-N (stress-life)</button>
+      <button class="tab" data-tab="en">ε-N (strain-life)</button>
+      <button class="tab" data-tab="dadn">da/dN-ΔK (crack growth)</button>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar">
+        <span class="count" id="count">Loading…</span>
+        <label>Colour by
+          <select id="color-by"></select>
+        </label>
+        <label id="yaxis-wrap">Stress axis
+          <select id="yaxis">
+            <option value="range">Stress range Δσ</option>
+            <option value="amp">Stress amplitude σa</option>
+          </select>
+        </label>
+        <span style="margin-left:auto"></span>
+        <button class="btn light small" id="dl-data">Download selection (CSV)</button>
+      </div>
+      <div id="plot"></div>
+      <div id="preset-sketch"></div>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar" style="margin-bottom:6px">
+        <b>Assessment methods</b>
+        <label><input type="radio" name="scope" value="pooled" checked> Fit pooled selection</label>
+        <label><input type="radio" name="scope" value="groups"> Fit each colour group (up to 10)</label>
+        <span style="margin-left:auto"></span>
+        <span id="busy" class="busy"></span>
+      </div>
+      <div class="methods" id="methods"></div>
+      <div class="toolbar" style="margin-top:10px" id="overlay-wrap"></div>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar"><b>Results</b><span style="margin-left:auto"></span>
+        <button class="btn light small" id="dl-res">Download results (CSV)</button></div>
+      <div style="overflow-x:auto"><table class="res" id="results"></table></div>
+      <p class="note" id="res-note"></p>
+    </div>
+  </main>
+</div>
+
+<script src="vendor/plotly.min.js"></script>
+<script src="assets/methods.js?v=e10"></script>
+<script src="assets/codes.js?v=e10"></script>
+<script src="assets/schematics.js?v=e10"></script>
+<script src="assets/explorer.js?v=e10"></script>
+</body>
+</html>
