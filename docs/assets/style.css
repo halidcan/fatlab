@@ -96,7 +96,9 @@ footer { color: var(--muted); font-size: 13px; padding: 24px 0 40px; border-top:
 .method .why { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .method .why.ok { color: var(--ok); }
 .method .why.warn { color: var(--warn); }
-.method .opts { display: flex; gap: 6px; margin-top: 6px; font-size: 12px; align-items: center; }
+.method .opts { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 12px; align-items: center; }
+.method .opts label:has(input[type="checkbox"]) { flex: 1 1 100%; gap: 6px; }
+.method .opts input[type="checkbox"] { width: auto; margin: 0; padding: 0; flex: none; }
 .method .opts input { width: 64px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; }
 table.res { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.res th, table.res td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }

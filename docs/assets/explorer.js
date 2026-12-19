@@ -346,7 +346,7 @@
         },
         {
           id: "ec3", name: "Eurocode 3, EN 1993-1-9:2025",
-          status: steel && f.am === 0 ? ["ok", "Steel constructional details. Characteristic Δσc at 2·10⁶ (m = 3), detail category; curve with m = 5 above 5·10⁶. Failures between 10⁴ and 10⁷ cycles and below yield." + rsNote]
+          status: steel && f.am === 0 ? ["ok", "Steel constructional details. Characteristic Δσc at 2·10⁶ (m = 3), detail category; curve with m = 5 above 5·10⁶. Failures between 10⁴ and 10⁷ cycles and below yield." + rsNote.replace(/ \(tick[^)]*\)/, "")]
             : steel ? ["warn", "Additively manufactured steel is outside the scope of EN 1993-1-9:2025."]
               : ["na", "EN 1993-1-9:2025 covers structural steel details."],
           opts: [["ro", "include run-outs (censored)", "checkbox"], ["mean", "mean stress correction (R)", "checkbox"],
