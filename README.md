@@ -1,5 +1,7 @@
 # FATLAS
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25418534.svg)](https://doi.org/10.5281/zenodo.25418534)
+
 An open hub for fatigue data of metallic structures: stress-life (S-N), strain-life (ε-N) and
 crack growth (da/dN-ΔK), with tools for S-N assessment to Eurocode 3, IIW and Bayesian inference.
 
@@ -67,3 +69,11 @@ Plotly.js (MIT licence) is vendored in `docs/vendor/`.
 
 Code: MIT licence (`LICENSE`). Data compiled for FATLAS: CC BY 4.0 (`LICENSE-DATA`). Third-party collections keep
 their own terms and must be cited as listed in `data/processed/datasets.json` and on the Sources page.
+
+## How to cite
+
+Yıldırım, H.C. (2026). FATLAS: Fatigue atlas of metallic structures [Dataset]. Zenodo.
+https://doi.org/10.5281/zenodo.25418534
+
+This DOI always resolves to the latest version; each release has its own DOI on Zenodo
+(v1.0.0: https://doi.org/10.5281/zenodo.25418535). Please also cite the original sources of the data you use.
