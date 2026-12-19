@@ -20,8 +20,8 @@
   const TABS = {
     sn: {
       file: "data/sn.json", x: "N", y: "stress_range_MPa",
-      facets: ["dataset", "material_class", "process", "condition", "detail"],
-      colorBy: ["material_class", "dataset", "process", "condition", "detail", "fy_band", "loading", "material", "source", "R"],
+      facets: ["dataset", "material_class", "process", "condition", "detail", "failure_location"],
+      colorBy: ["material_class", "dataset", "process", "condition", "detail", "failure_location", "fy_band", "loading", "material", "source", "R"],
       defaultColor: "material_class",
     },
     en: {
@@ -40,7 +40,7 @@
 
   const LABELS = {
     dataset: "Dataset", material_class: "Material class", process: "Process", condition: "Condition / post-treatment",
-    detail: "Welded detail", material: "Material", source: "Source", series: "Test series", R: "R ratio", fy_band: "Yield strength band", loading: "Specimen loading",
+    detail: "Welded detail", material: "Material", source: "Source", series: "Test series", R: "R ratio", fy_band: "Yield strength band", loading: "Specimen loading", failure_location: "Failure location",
   };
 
   const PRESETS = [
@@ -334,20 +334,23 @@
     const steel = f.steel > 0.999;
     if (state.tab === "sn") {
       const weldPrior = welded;
-      const rsNote = f.lowRaw > 0.5 ? " Small as-welded specimens tested at R < 0.5 carry lower residual stresses than real structures; IIW asks to lower FAT from R = 0 tests by about 20 % (not applied here)." : "";
+      const rsNote = f.lowRaw > 0.5 ? " Small as-welded specimens tested at R < 0.5 carry lower residual stresses than real structures; IIW asks to lower FAT from R = 0 tests by about 20 % (tick \"mean stress correction\")." : "";
       return [
         {
           id: "iiw", name: "IIW recommendations",
           status: welded && (steel || f.alu > 0.999) ? ["ok", "Welded joints, nominal stress range. Slope m = 3, 95 % survival at 75 % confidence, FAT class. Failures between 10⁴ and 10⁷ cycles and below yield." + rsNote]
             : someWelded ? ["warn", "Selection mixes welded and non-welded data; filter to welded joints for a valid FAT class."]
               : ["na", "IIW nominal-stress FAT classes apply to welded joints."],
-          opts: [["free", "free slope", "checkbox"]],
+          opts: [["free", "free slope", "checkbox"], ["ro", "include run-outs (censored)", "checkbox"],
+            ["mean", "mean stress correction (R)", "checkbox"], ["thick", "thickness correction", "checkbox"]],
         },
         {
           id: "ec3", name: "Eurocode 3, EN 1993-1-9:2025",
           status: steel && f.am === 0 ? ["ok", "Steel constructional details. Characteristic Δσc at 2·10⁶ (m = 3), detail category; curve with m = 5 above 5·10⁶. Failures between 10⁴ and 10⁷ cycles and below yield." + rsNote]
             : steel ? ["warn", "Additively manufactured steel is outside the scope of EN 1993-1-9:2025."]
               : ["na", "EN 1993-1-9:2025 covers structural steel details."],
+          opts: [["ro", "include run-outs (censored)", "checkbox"], ["mean", "mean stress correction (R)", "checkbox"],
+            ["thick", "thickness correction", "checkbox"]],
         },
         {
           id: "e739", name: "ASTM E739 regression",
@@ -481,14 +484,28 @@
 
     for (const g of fitGroups()) {
       if (tab === "sn") {
-        const pts = g.rows.map(r => ({ S: r.stress_range_MPa, N: r.N, runout: r.runout, R: r.R, fy: r.fy_MPa }))
+        const pts = g.rows.map(r => ({ S: r.stress_range_MPa, N: r.N, runout: r.runout, R: r.R, fy: r.fy_MPa,
+          thickness: r.thickness_mm, detail: r.detail, condition: r.condition, process: r.process }))
           .filter(p => p.S > 0 && p.N > 0);
+        // code fits: optional run-outs, mean stress and thickness corrections of the test stresses
+        const codeFit = (code) => {
+          const o = k => !!state.opts[code + "." + k];
+          const c = M.correctTests(pts, { code, meanStress: o("mean"), thickness: o("thick") });
+          const r = code === "iiw" ? M.iiw(c.points, { free: o("free"), runouts: o("ro") }) : M.ec3(c.points, { runouts: o("ro") });
+          if (r.ok) {
+            const notes = [];
+            if (o("mean")) notes.push(c.nMean ? `mean stress correction on ${c.nMean} points (${code === "iiw" ? "as-welded, IIW Eq. 3.4" : "stress-relieved or non-welded at R < 0, EN 1993-1-9 7.2.1"})` : "mean stress correction applies to none of these points");
+            if (o("thick")) notes.push(c.nThick ? `thickness correction on ${c.nThick} points thicker than 25 mm (${code === "iiw" ? "IIW Eq. 3.7, Table 3.6" : "k_s, transverse butt welds"})` : "thickness correction applies to none of these points");
+            if (notes.length) r.note = [r.note, notes.join("; ")].filter(Boolean).join("; ");
+          }
+          return r;
+        };
         for (const d of active) {
           if (d.id === "hcy") { jobs.push(() => runHcy(d, g, div)); continue; }
           jobs.push(() => {
             let r;
-            if (d.id === "iiw") r = M.iiw(pts, { free: !!state.opts["iiw.free"] });
-            if (d.id === "ec3") r = M.ec3(pts);
+            if (d.id === "iiw") r = codeFit("iiw");
+            if (d.id === "ec3") r = codeFit("ec3");
             if (d.id === "e739") r = M.astmE739(pts);
             if (d.id === "bayes") {
               const t = thin(pts, BAYES_MAX);

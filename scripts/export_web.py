@@ -16,11 +16,11 @@ OUT = Path("docs/data")
 
 CAT = ["dataset", "source_id", "series_id", "material_class", "material", "process",
        "condition", "detail", "environment", "specimen", "specimen_type", "joint",
-       "primary_load", "secondary_load", "load_case", "phase_source", "test_id", "loading", "notes"]
+       "primary_load", "secondary_load", "load_case", "phase_source", "test_id", "loading", "failure_location", "notes"]
 TABLES = {
     "sn": ["dataset", "source_id", "series_id", "material_class", "material", "process",
            "condition", "detail", "R", "stress_range_MPa", "N", "runout", "thickness_mm",
-           "fy_MPa", "uts_MPa", "kt", "temp_C", "environment", "loading", "notes"],
+           "fy_MPa", "uts_MPa", "kt", "temp_C", "environment", "loading", "failure_location", "notes"],
     "en": ["dataset", "source_id", "series_id", "material_class", "material", "process",
            "condition", "R", "strain_amp", "N", "runout", "E_GPa", "fy_MPa", "uts_MPa",
            "temp_C", "environment"],
@@ -49,6 +49,7 @@ def export(name: str, cols: list[str]):
         # specimen loading of the gusset database (first part of its notes), for colouring and sketches
         ono = df["dataset"].eq("Ono2021-gusset")
         df["loading"] = df["notes"].where(ono).str.split(";").str[0]
+        df["failure_location"] = df["failure_location"].fillna("not stated")
     out = {"n": len(df), "cols": {}, "lookup": {}}
     for c in cols:
         s = df[c]

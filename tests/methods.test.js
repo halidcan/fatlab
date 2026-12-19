@@ -39,3 +39,30 @@ near(M.ec3CurveS(90, 5e6), 0.737 * 90, 0.5, "EC3 knee");
 const p = M.paris([{ dK: 10, dadN: 5.21e-13 * 1000 }, { dK: 20, dadN: 5.21e-13 * 8000 }, { dK: 40, dadN: 5.21e-13 * 64000 }]);
 near(p.m, 3, 1e-9, "paris m"); near(p.C, 5.21e-13, 1e-16, "paris C");
 console.log("all tests passed");
+
+// censored regression: simulated S-N data with run-outs at 2e6 recover the true line
+{
+  const M2 = require("../docs/assets/methods.js");
+  let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+  const x = [], y = [], c = [];
+  for (let i = 0; i < 400; i++) {
+    const lS = Math.log10(60 + 140 * rnd()), lN = 12.5 - 3 * lS + 0.25 * gauss();
+    const cens = lN > Math.log10(2e6);
+    x.push(lS); y.push(cens ? Math.log10(2e6) : lN); c.push(cens);
+  }
+  const fr = M2.censoredLinear(x, y, c), fx = M2.censoredLinear(x, y, c, -3);
+  if (Math.abs(fr.b + 3) > 0.25 || Math.abs(fx.a - 12.5) > 0.05 || Math.abs(fx.s - 0.25) > 0.04)
+    throw new Error("censoredLinear " + JSON.stringify([fr, fx]));
+  const f = x.map((v, i) => i).filter(i => !c[i]);
+  const naive = M2.linreg(f.map(i => x[i]), f.map(i => y[i]));
+  console.log("censored fit", fx.a.toFixed(3), fx.s.toFixed(3), "free b", fr.b.toFixed(2), "failures-only b", naive.slope.toFixed(2));
+  // corrections
+  const p0 = { S: 100, R: 0, condition: "AW", detail: "cruciform joint", thickness: 50, process: "welded" };
+  const cc = M2.correctTests([p0], { code: "iiw", meanStress: true, thickness: true }).points[0];
+  const exp = 100 / 1.2 / (25 / 50) ** 0.3;
+  if (Math.abs(cc.S - exp) > 1e-9) throw new Error("correctTests iiw " + cc.S);
+  const e = M2.correctTests([{ ...p0, R: -1, condition: "AW, stress relieved", detail: "butt weld" }], { code: "ec3", meanStress: true, thickness: true }).points[0];
+  if (Math.abs(e.S - 100 * 0.8 / (0.5 ** 0.2)) > 1e-9) throw new Error("correctTests ec3 " + e.S);
+  console.log("corrections ok");
+}

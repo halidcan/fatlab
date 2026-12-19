@@ -193,13 +193,110 @@
     return true;
   }
 
-  function weldedFit(points, { m = 3, free = false, catalogue = IIW_FAT, kFn = toleranceK } = {}) {
-    const sp = split(points), r = sp.r, f = sp.f.filter(finiteLife);
+  // ------------------------------------------------- corrections of test data
+  /** IIW, Sect. 3.5.1 / 3.7.2.3: small specimens carry low residual stress, so a test at R < 0.5
+   *  is brought to the high residual stress of real structures by dividing by f(R) of case I
+   *  (Eq. 3.4; 0.83 at R = 0, close to the 20 % reduction of Sect. 3.7.2.3). As-welded joints only. */
+  function iiwMeanFactor(p) {
+    if (!isFinite(p.R) || p.R >= 1 || !/^AW\b/.test(String(p.condition || ""))) return null;
+    const f = p.R < -1 ? 1.6 : p.R <= 0.5 ? 1.2 - 0.4 * p.R : 1;
+    return 1 / f;
+  }
+  /** EN 1993-1-9, 7.2.1(2): for non-welded or stress-relieved welded details the compressive part of
+   *  the stress range may be reduced to 60 %, i.e. Δσ_eff = σmax + 0.6|σmin| for R < 0. */
+  function ec3MeanFactor(p) {
+    if (!isFinite(p.R) || p.R >= 1) return null;
+    const relieved = p.process !== "welded" || /stress.reliev|PWHT/i.test(String(p.condition || ""));
+    if (!relieved) return null;
+    return p.R < 0 ? (1 - 0.6 * p.R) / (1 - p.R) : 1;
+  }
+  /** IIW Table 3.6 exponent n for the detail and condition (null where no rule applies). */
+  function iiwThicknessN(p) {
+    const d = String(p.detail || ""), c = String(p.condition || "");
+    const aw = /^AW\b/.test(c), hfmi = /HFMI|UIT|UP\b|HiFIT|HFIP|peen/i.test(c), geo = /TIG|grind|ground|profil/i.test(c);
+    if (/flush/i.test(d)) return 0;
+    if (/cruciform|T-joint|transverse attachment/.test(d)) return aw ? 0.3 : hfmi ? 0.2 : geo ? 0.1 : null;
+    if (/longitudinal attachment/.test(d)) return aw ? 0.25 : (hfmi || geo) ? 0.2 : null;
+    if (/butt/.test(d)) return aw ? 0.2 : geo ? 0.1 : null;
+    return null;
+  }
+  /** Thickness factor of the test: IIW Eq. 3.7 f(t) = (25/t)^n, or EN 1993-1-9 Table 8.3
+   *  k_s = (25/t)^0.2 for transverse butt welds. Only t > 25 mm reduces strength (f <= 1). */
+  function thicknessFactor(p, code) {
+    if (!(p.thickness > 25)) return p.thickness > 0 ? 1 : null;
+    const n = code === "ec3" ? (/butt/.test(String(p.detail || "")) && !/flush/i.test(String(p.detail || "")) ? 0.2 : null) : iiwThicknessN(p);
+    if (n == null) return null;
+    return Math.min(1, (25 / p.thickness) ** n);
+  }
+  /** Stresses of the test points brought to the reference conditions of the code:
+   *  mean stress (high residual stress, IIW; reduced compressive part, EC3) and thickness
+   *  (stress divided by f(t), so a thick specimen is compared with the 25 mm curve). */
+  function correctTests(points, { code = "iiw", meanStress = false, thickness = false } = {}) {
+    let nM = 0, nT = 0;
+    const out = points.map(p => {
+      let S = p.S;
+      if (meanStress) {
+        const f = code === "ec3" ? ec3MeanFactor(p) : iiwMeanFactor(p);
+        if (f != null && f !== 1) { S *= f; nM++; }
+      }
+      if (thickness) {
+        const f = thicknessFactor(p, code);
+        if (f != null && f < 1) { S /= f; nT++; }
+      }
+      return S === p.S ? p : Object.assign({}, p, { S });
+    });
+    return { points: out, nMean: nM, nThick: nT };
+  }
+
+  /** Regression of y = a + b x with right-censored y (run-outs), maximum likelihood by EM;
+   *  b fixed when slopeFixed is given. Returns a, b, s (ML) and the number of censored points. */
+  function censoredLinear(x, y, cens, slopeFixed = null) {
+    const n = x.length;
+    let a, b, s;
+    const ols = (yy) => {
+      if (slopeFixed != null) { b = slopeFixed; a = mean(yy.map((v, i) => v - b * x[i])); }
+      else { const lr = linreg(x, yy); a = lr.icpt; b = lr.slope; }
+    };
+    const fx = [], fy = [];
+    for (let i = 0; i < n; i++) if (!cens[i]) { fx.push(x[i]); fy.push(y[i]); }
+    if (slopeFixed != null) { b = slopeFixed; a = mean(fy.map((v, i) => v - b * fx[i])); }
+    else { const lr = linreg(fx, fy); a = lr.icpt; b = lr.slope; }
+    s = Math.sqrt(fy.reduce((acc, v, i) => acc + (v - a - b * fx[i]) ** 2, 0) / Math.max(fy.length - 1, 1)) || 0.1;
+    for (let it = 0; it < 200; it++) {
+      const ey = [], vv = [];
+      for (let i = 0; i < n; i++) {
+        const mu = a + b * x[i];
+        if (!cens[i]) { ey.push(y[i]); vv.push(0); continue; }
+        const z = (y[i] - mu) / s, tail = Math.max(1 - normCdf(z), 1e-12);
+        const lam = Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI) / tail;
+        ey.push(mu + s * lam); vv.push(s * s * Math.max(1 + z * lam - lam * lam, 0));
+      }
+      const a0 = a, b0 = b, s0 = s;
+      ols(ey);
+      s = Math.sqrt(ey.reduce((acc, v, i) => acc + (v - a - b * x[i]) ** 2 + vv[i], 0) / n);
+      if (Math.abs(a - a0) < 1e-7 && Math.abs(b - b0) < 1e-7 && Math.abs(s - s0) < 1e-7) break;
+    }
+    // small-sample correction of the ML standard deviation, as for the failures-only fit
+    const p = slopeFixed != null ? 1 : 2;
+    s *= Math.sqrt(n / Math.max(n - p, 1));
+    return { a, b, s };
+  }
+
+  function weldedFit(points, { m = 3, free = false, catalogue = IIW_FAT, kFn = toleranceK, runouts = false } = {}) {
+    const sp = split(points), f = sp.f.filter(finiteLife);
+    // run-outs used as censored values: below yield and beyond 10⁴ cycles
+    const r = runouts ? sp.r.filter(p => p.N >= 1e4 && !(isFinite(p.R) && p.R < 1 && p.fy > 0 && p.S / (1 - p.R) > p.fy)) : sp.r;
     const nExcl = sp.f.length - f.length;
     if (f.length < 3) return { ok: false, reason: "needs at least 3 failures between 10⁴ and 10⁷ cycles below yield" };
     const x = f.map(p => LOG(p.S)), y = f.map(p => LOG(p.N));
     let slope, logC, s;
-    if (free) {
+    if (runouts && r.length) {
+      const X = x.concat(r.map(p => LOG(p.S))), Y = y.concat(r.map(p => LOG(p.N)));
+      const C = f.map(() => false).concat(r.map(() => true));
+      const fit = censoredLinear(X, Y, C, free ? null : -m);
+      if (!(fit.b < 0)) return { ok: false, reason: "slope with run-outs is not negative" };
+      slope = -fit.b; logC = fit.a; s = fit.s;
+    } else if (free) {
       const lr = linreg(x, y);
       if (!(lr.slope < 0)) return { ok: false, reason: "free slope is not negative" };
       slope = -lr.slope; logC = lr.icpt; s = lr.s;
@@ -215,15 +312,21 @@
     const S2e6k = 10 ** ((logCk - LOG(2e6)) / slope);
     // for the class, IIW evaluates the characteristic value with m = 3
     let S2e6k3 = S2e6k;
-    if (free && slope !== 3) {
+    if (runouts && r.length && free && slope !== 3) {
+      const X = x.concat(r.map(p => LOG(p.S))), Y = y.concat(r.map(p => LOG(p.N)));
+      const fit3 = censoredLinear(X, Y, f.map(() => false).concat(r.map(() => true)), -3);
+      S2e6k3 = 10 ** ((fit3.a - k * fit3.s - LOG(2e6)) / 3);
+    } else if (free && slope !== 3) {
       const c3 = x.map((xi, i) => y[i] + 3 * xi), lc3 = mean(c3);
       const s3 = Math.sqrt(c3.reduce((a, v) => a + (v - lc3) ** 2, 0) / (c3.length - 1));
       S2e6k3 = 10 ** ((lc3 - k * s3 - LOG(2e6)) / 3);
     }
     const xr = range(points.map(p => ({ x: LOG(p.S) })));
     return {
-      ok: true, nFail: f.length, nRunout: r.length, nExcl,
-      note: nExcl ? `${nExcl} failure${nExcl > 1 ? "s" : ""} outside 10⁴–10⁷ cycles or above yield left out` : undefined,
+      ok: true, nFail: f.length, nRunout: r.length, nExcl, runoutsUsed: runouts && r.length > 0,
+      note: [nExcl ? `${nExcl} failure${nExcl > 1 ? "s" : ""} outside 10⁴–10⁷ cycles or above yield left out` : "",
+        runouts && r.length ? `${r.length} run-out${r.length > 1 ? "s" : ""} included as censored values (maximum likelihood); k from the number of failures` : ""]
+        .filter(Boolean).join("; ") || undefined,
       m: slope, logC, logCk, s, k,
       S2e6, S2e6k, cls: classBelow(S2e6k3, catalogue),
       curves: {
@@ -677,6 +780,7 @@
   }
 
   const api = {
+    correctTests, iiwMeanFactor, ec3MeanFactor, thicknessFactor, iiwThicknessN, censoredLinear,
     amFitSN, amAlphaObjective, amOptimiseAlpha, amFramework, blrBenchmark, bayesHetero, quantileLinear,
     invNorm, normCdf, tInv, toleranceK, kIIW, linreg, classBelow, IIW_FAT, EC3_CAT,
     iiwCurveS, ec3CurveS, iiw, ec3, astmE739, betaInc, fSf, f2Inv, bayesCensored, paris, parisRef, PARIS_REF,

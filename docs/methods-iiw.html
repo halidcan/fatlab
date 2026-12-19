@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IIW · Methods · FATLAS</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="assets/style.css?v=e10">
+  <link rel="stylesheet" href="assets/style.css?v=e11">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -211,7 +211,9 @@
 
   <h2>Evaluating test data to IIW (Sect. 3.7)</h2>
   <ul>
-    <li>Only failures are used; run-outs are excluded. IIW treats lives of 5·10⁴ to 2·10⁶ cycles (finite life) and above
+    <li>Only failures are used by default; run-outs are excluded, as in IIW. With the tick "include run-outs (censored)"
+      the explorer adds run-outs below yield as right-censored values and fits log C and the standard deviation by
+      maximum likelihood; k is still taken from the number of failures. IIW treats lives of 5·10⁴ to 2·10⁶ cycles (finite life) and above
       10⁷ cycles separately; select the finite-life region in the explorer when the data reach the knee.</li>
     <li>Slope fixed at m = 3 (default), or free. IIW recommends the free slope first and then the standard slope if it lies
       within m ± one standard deviation.</li>
@@ -219,7 +221,15 @@
       two-sided 75 % confidence of the mean): k = 2.32, 2.23, 2.17, 2.07, 2.01, 1.95, 1.88, 1.81 for n = 6, 8, 10, 15, 20,
       30, 50, 100. These values equal k = 1.645 (1 + 1/√n), which the explorer uses for any n.</li>
     <li>The FAT class is the highest class at or below the characteristic Δσ at 2·10⁶ cycles, evaluated with m = 3.</li>
-    <li>Small specimens have low residual stresses; IIW suggests testing at R = 0.5, or lowering FAT from R = 0 tests by 20 %.</li>
+    <li>Small specimens have low residual stresses; IIW suggests testing at R = 0.5, or lowering FAT from R = 0 tests by 20 %.
+      The tick "mean stress correction (R)" divides the stress range of each as-welded test by f(R) of case I (Eq. 3.4:
+      1.2 − 0.4R between R = −1 and 0.5, 1.6 below −1, 1 above 0.5), which is 0.83 at R = 0. Treated joints are left
+      unchanged, since their own classes already depend on R.</li>
+    <li>The tick "thickness correction" brings tests on plates thicker than 25 mm to the reference thickness by dividing
+      the stress range by f(t) = (25/t)<sup>n</sup> (Eq. 3.7) with n from Table 3.6 for the detail and condition
+      (cruciform, T-joints and transverse attachments 0.3 as-welded, 0.2 HFMI or peened, 0.1 TIG or ground; ends of
+      longitudinal attachments 0.25 as-welded, 0.2 improved; butt welds 0.2 as-welded, 0.1 improved). The toe distance
+      term of Eq. 3.8/3.9 is not used, as it is not recorded. Thinner specimens are not corrected (f(t) ≤ 1).</li>
     <li>The overlay curve for a FAT class has slope 3 up to 10⁷ cycles and slope 22 beyond.</li>
   </ul>
 
@@ -235,8 +245,8 @@
 
   <footer>FATLAS · Halid Can Yıldırım</footer>
 </div>
-<script src="assets/codes.js?v=e10"></script>
-<script src="assets/schematics.js?v=e10"></script>
+<script src="assets/codes.js?v=e11"></script>
+<script src="assets/schematics.js?v=e11"></script>
 <script>document.getElementById("iiw-sketches").innerHTML = ["long", "trans", "tjoint", "butt"].map((t) => FatSketch.figure(t)).join("");</script>
 <script>FatCodes.wireIIW(document.getElementById("iiw-form"), document.getElementById("iiw-out"));</script>
 </body>

@@ -418,6 +418,28 @@ def _deng_method(m: str) -> str:
     return "not stated" if m in ("-", "", "nan") else "other"
 
 
+def _deng_failure(s: str) -> str:
+    """Crack initiation site from the free-text 'Failure Location' of Deng et al. (2025)."""
+    s = s.strip().lower()
+    if s in ("", "-", "nan", "none", "not mentioned", "not reported", "not specified"):
+        return "not stated"
+    s2 = s.replace("notch root", "notch")
+    cats = set()
+    if "toe" in s2:
+        cats.add("weld toe")
+    if re.search(r"\broot\b|throat", s2):
+        cats.add("weld root")
+    if re.search(r"base (metal|material)|parent|\bbm\b|cut edge", s2):
+        cats.add("base metal")
+    if re.search(r"haz|heat.affected|fusion line|interface|tmaz|\btmz\b", s2):
+        cats.add("HAZ / fusion line")
+    if re.search(r"weld (metal|zone|region|seam|bead|line|joint)|nugget|stir zone|fusion zone|^weld$", s2) and "toe" not in s2:
+        cats.add("weld metal / nugget")
+    if not cats:
+        return "other"
+    return cats.pop() if len(cats) == 1 else "several sites"
+
+
 def load_deng(path: Path, sources: dict):
     par = pd.read_excel(path, sheet_name="parameter", header=1)
     par = par.set_index("dataset_id")
@@ -448,6 +470,7 @@ def load_deng(path: Path, sources: dict):
             kt=_num(p["Stress Concentration Factor"]),
             env=str(p["Fatigue Test Environment"]).strip(), test=str(p["Fatigue Test Type"]).strip(),
             processing=str(p["Processing"]).strip(), joint_raw=str(p["Welding Joint"]).strip(),
+            failure=_deng_failure(str(p["Failure Location"])),
         )
     sn_rows, en_rows = [], []
     for r in sn.itertuples(index=False):
@@ -464,7 +487,7 @@ def load_deng(path: Path, sources: dict):
             "condition": m["condition"], "detail": m["detail"], "R": m["R"], "stress_range_MPa": S,
             "stress_amp_MPa": S / 2, "N": N, "runout": int(_num(r.runout) == 1), "thickness_mm": m["thickness_mm"],
             "fy_MPa": m["fy_MPa"], "uts_MPa": m["uts_MPa"], "kt": m["kt"], "temp_C": m["temp_C"],
-            "environment": env, "frequency_Hz": m["freq"],
+            "environment": env, "frequency_Hz": m["freq"], "failure_location": m["failure"],
             "notes": f"welding: {m['method']}; joint: {m['joint_raw']}; test: {m['test']}"
                      + (f"; post-treatment: {m['processing']}" if m["processing"] not in ("-", "nan") else ""),
         })

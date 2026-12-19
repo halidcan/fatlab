@@ -39,7 +39,7 @@ SN_COLS = [
     "record_id", "dataset", "source_id", "series_id", "material_class", "material",
     "process", "condition", "detail", "R", "stress_range_MPa", "stress_amp_MPa",
     "N", "runout", "thickness_mm", "fy_MPa", "uts_MPa", "kt", "temp_C",
-    "environment", "frequency_Hz", "notes",
+    "environment", "frequency_Hz", "failure_location", "notes",
 ]
 EN_COLS = [
     "record_id", "dataset", "source_id", "series_id", "material_class", "material",

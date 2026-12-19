@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Eurocode 3 · Methods · FATLAS</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="assets/style.css?v=e10">
+  <link rel="stylesheet" href="assets/style.css?v=e11">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -92,7 +92,12 @@
   <p>In the explorer, the detail category is estimated from the selected failures: mean regression with m = 3, the
     characteristic curve k·s below the mean with the one-sided tolerance factor k for 95 % survival at 75 %
     confidence (exact non-central t), and the category is the highest one at or below the characteristic stress range
-    at 2·10⁶ cycles. The EN 1993-1-9:2025 design curve of that category is drawn over the data. Run-outs are left out.</p>
+    at 2·10⁶ cycles. The EN 1993-1-9:2025 design curve of that category is drawn over the data. Run-outs are left out unless "include run-outs (censored)" is ticked; they then enter the
+    regression as right-censored values (maximum likelihood). "Mean stress correction (R)" applies 7.2.1(2): for
+    non-welded or stress-relieved welded details tested at R &lt; 0 the compressive part counts 60 %, so the effective
+    range is Δσ(1 − 0.6R)/(1 − R); as-welded tests are not changed. "Thickness correction" applies the size factor
+    k<sub>s</sub> = (25/t)<sup>0.2</sup> of the transverse butt welds for t &gt; 25 mm by dividing the stress range by
+    k<sub>s</sub>; other details, whose category already depends on their dimensions, are not changed.</p>
 
   <h2 id="en2025">EN 1993-1-9:2025</h2>
   <p>The second generation part was published by CEN in March 2025 and replaces the 2005 edition. Changes reported by
@@ -117,7 +122,7 @@
 
   <footer>FATLAS · Halid Can Yıldırım</footer>
 </div>
-<script src="assets/codes.js?v=e10"></script>
+<script src="assets/codes.js?v=e11"></script>
 <script>FatCodes.wireEC3(document.getElementById("ec3-form"), document.getElementById("ec3-out"));</script>
 </body>
 </html>
