@@ -856,3 +856,52 @@ def dedupe_ono(new: pd.DataFrame, old: pd.DataFrame, tol_s=0.01, tol_n=0.01) -> 
     print(f"  Ono 2021 tests already in FATLAS removed: {int((~keep).sum())}")
     REPORT.setdefault("Ono2021-gusset", {})["tests already in FATLAS"] = int((~keep).sum())
     return new[keep].reset_index(drop=True)
+
+
+# --------------------------------------------------------------------------
+# Deul, Slange, den Besten & Maljaars (2025): variable amplitude tests of steel welded joints
+# --------------------------------------------------------------------------
+def load_deul_va(folder: Path, sources: dict):
+    """VA database (Zenodo 10.5281/zenodo.17183982, CC BY 4.0). One row per test; the block spectrum of
+    each test (stress range levels ds_i and cycles n_i per level, as defined in the README) is returned
+    separately. Cycles of a block are scaled to the test life: n_i * N_test / sum(n_i)."""
+    import scipy.io as sio
+    m = sio.loadmat(folder / "VA_Fatigue_database.mat", squeeze_me=True, struct_as_record=False)["VA_fatigue_database"]
+    rows, spectra = [], {}
+    used = {}
+    for j, d in enumerate(m):
+        src, year = str(d.source).strip(), int(d.year)
+        sid = "va-" + re.sub(r"[^a-z0-9]+", "-", f"{src} {year}".lower()).strip("-")
+        if sid not in sources:
+            sources[sid] = {"source_id": sid, "citation": f"{src} {year}",
+                            "title": "Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",
+                            "year": year, "doi": "", "dataset": "Deul2025-VA"}
+        used[sid] = used.get(sid, 0) + 1
+        series = f"{sid}:{used[sid]}"
+        n_t = int(d.number_tests)
+        arr = lambda v: list(np.atleast_1d(v)) if n_t > 1 else [v]
+        fail = [int(np.atleast_1d(x)[0]) for x in arr(d.failure)]
+        Nt = [float(x) for x in np.atleast_1d(d.N_test)]
+        loc = [str(x) for x in np.atleast_1d(d.failurelocation)]
+        dsl, nl = arr(d.ds_i), arr(d.n_i)
+        for k in range(n_t):
+            ds = np.atleast_1d(dsl[k]).astype(float)
+            n = np.atleast_1d(nl[k]).astype(float)
+            rid = f"{series}:{k + 1}"
+            ok = n.sum() > 0 and len(ds) == len(n)
+            rows.append({
+                "test_id": rid, "dataset": "Deul2025-VA", "source_id": sid, "series_id": series,
+                "material_class": "steel", "process": "welded",
+                "detail": str(d.type).strip(), "material": str(d.material).strip(), "fy_MPa": float(d.yield_BM),
+                "thickness_mm": float(d.thickness), "hot_spot_type": str(d.HStype).strip(),
+                "spectrum": str(d.spectrum).strip(), "ec3_dc": float(d.EC3_DC), "ec3_dc_mean": float(d.EC3_DC_mean),
+                "aashto_dc": str(d.AASHTO_DC).strip(), "bs7608_dc": str(d.BS7608_DC).strip(),
+                "failure_location": {"toe": "weld toe", "root": "weld root"}.get(loc[k] if k < len(loc) else "", "not stated"),
+                "N": Nt[k], "runout": int(fail[k] == 0), "ds_max_MPa": float(ds.max()) if len(ds) else np.nan,
+                "levels": int(len(ds)), "spectrum_ok": int(ok),
+            })
+            if ok:
+                spectra[rid] = {"ds": [round(float(v), 3) for v in ds], "n": [float(f"{v:.6g}") for v in n]}
+    df = pd.DataFrame(rows)
+    REPORT.setdefault("Deul2025-VA", {})["tests without a usable block spectrum (kept, flagged)"] = int((df["spectrum_ok"] == 0).sum())
+    return df, spectra

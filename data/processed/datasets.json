@@ -55,6 +55,12 @@
     "doi": "10.5281/zenodo.25045133",
     "licence": "CC BY 4.0"
   },
+  "Deul2025-VA": {
+    "name": "Variable amplitude fatigue tests of steel welded joints with their load spectra (24 series)",
+    "owner": "Deul, Slange, den Besten & Maljaars, Zenodo (2025); compiled from the original publications",
+    "doi": "10.5281/zenodo.17183982",
+    "licence": "CC BY 4.0"
+  },
   "Seitl2025-S460": {
     "name": "S460NL cruciform welded joints and base metal, R = 0.1",
     "owner": "Al Khazali, Malikova, Lesiuk & Seitl, Zenodo (2025)",

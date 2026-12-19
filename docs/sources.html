@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sources · FATLAS</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="assets/style.css?v=e13">
+  <link rel="stylesheet" href="assets/style.css?v=e14">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -14,6 +14,7 @@
     <a href="index.html">Home</a>
     <a href="explorer.html">Data explorer</a>
     <a href="multiaxial.html">Multiaxial</a>
+    <a href="variable-amplitude.html">Variable amplitude</a>
     <a href="methods.html">Methods</a>
     <a class="active" href="sources.html">Sources</a>
     <a href="contribute.html">Contribute</a>
@@ -41,7 +42,7 @@
   <footer>FATLAS · Halid Can Yıldırım</footer>
 </div>
 
-<script src="assets/schematics.js?v=e13"></script>
+<script src="assets/schematics.js?v=e14"></script>
 <script>
 (async function () {
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -76,7 +77,7 @@
   document.getElementById("datasets").innerHTML = "<thead><tr><th>Dataset</th><th>Content</th><th>Origin</th><th>Licence</th></tr></thead><tbody>" +
     Object.entries(ds).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.name)}</td><td>${esc(v.owner)}${v.doi ? ` · <a href="https://doi.org/${esc(v.doi)}">${esc(v.doi)}</a>` : ""}</td><td>${esc(v.licence)}</td></tr>`).join("") + "</tbody>";
   const quality = await fetch("data/quality.json").then(r => r.json()).catch(() => []);
-  const TBL = { sn: "S-N", en: "ε-N", dadn: "da/dN", mx: "multiaxial" };
+  const TBL = { sn: "S-N", en: "ε-N", dadn: "da/dN", mx: "multiaxial", va: "variable amplitude" };
   const nf = v => Number(v).toLocaleString("en-GB");
   document.getElementById("qgrid").innerHTML = quality.map(q => {
     const tables = Object.entries(q.tables).map(([k, t]) => `<div class="qtab"><b>${TBL[k]}</b> ${nf(t.rows)} ${k === "dadn" ? "points" : "tests"} · ${nf(t.sources)} source${t.sources === 1 ? "" : "s"}${t.runouts != null ? ` · ${nf(t.runouts)} run-outs` : ""}

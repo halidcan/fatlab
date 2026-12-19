@@ -9,6 +9,9 @@
    "reprinted in a later paper": 204,
    "same paper and treatment already in FATLAS": 1348
   },
+  "Deul2025-VA": {
+   "tests without a usable block spectrum (kept, flagged)": 0
+  },
   "FatigueData-AM2022": {
    "repeated failures (earliest source kept)": 1
   },

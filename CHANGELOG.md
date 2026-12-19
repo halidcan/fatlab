@@ -12,6 +12,9 @@ Each release is archived on Zenodo with its own DOI.
 - Contribute page with a submission template (Excel) and the checks applied to contributed data.
 - Sources page: data quality card for each dataset (field coverage, duplicates removed, known limitations).
 - Build: duplicate control counts written to data/processed/build_report.json.
+- Variable amplitude page: rainflow counting (ASTM E1049), Palmgren-Miner damage with EN 1993-1-9 and IIW
+  (3rd edition) curves or an own curve, damage-equivalent stress range, and a check against 277 variable
+  amplitude tests of steel welded joints with their block spectra (Deul et al. 2025, CC BY 4.0).
 
 ## 1.0.0 (2026-12-19)
 

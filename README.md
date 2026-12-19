@@ -21,6 +21,7 @@ Website: **https://halidcan.github.io/fatlas/** (served from `docs/`).
 | `data/processed/sn.csv` | S-N points, one row per specimen (stress range and amplitude, R, N, run-out flag, material, process, post-treatment, detail) |
 | `data/processed/en.csv` | ε-N points, one row per specimen |
 | `data/processed/dadn.csv` | da/dN-ΔK points (curves thinned to ≤60 points) |
+| `data/processed/va.csv`, `va_spectra.json` | Variable amplitude tests (one row per test) and the block spectrum of each test |
 | `data/processed/sources.csv` | One row per publication (citation, title, year, DOI) |
 | `data/processed/datasets.json` | The source datasets, their owners and licence status |
 
@@ -43,7 +44,8 @@ Preview the site locally with `python -m http.server -d docs` and open http://lo
 The raw inputs are not committed; `docs/database/SOURCES.md` lists them and the expected folder layout.
 Openly licensed inputs are kept in `data/external/`: Winther et al. (2026) Table A.8, Kowalski (2026) friction
 stir welded aluminium (Zenodo 10.5281/zenodo.25045133), Al Khazali et al. (2025) S460NL (Zenodo
-10.5281/zenodo.17054222), the Ono et al. (2021) longitudinal gusset database, and the COST Action
+10.5281/zenodo.17054222), the Ono et al. (2021) longitudinal gusset database, the Deul et al. (2025) variable
+amplitude database (Zenodo 10.5281/zenodo.17183982, CC BY 4.0), and the COST Action
 CA23109 WG4.3 workbooks in `data/external/cost_ca23109/` (CC BY 4.0), cited as:
 
 Morettini, G., Chiocca, A., & Janssens, K. (2026). Multiaxial Fatigue Dataset for Benchmark and Verification

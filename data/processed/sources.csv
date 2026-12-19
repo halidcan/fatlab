@@ -2307,6 +2307,17 @@ tiam-yu,Yu (compiled in Johnsen et al. 2024),,,,HCY-TiAM
 tilly-et-al-2010,Tilly et al. 2010,,2010.0,,HCY-welded
 ting-2009,Ting 2009,,2009.0,,HCY-welded
 trufiakow-1998,Trufiakow 1998,,1998.0,,HCY-welded
+va-fisher-1983,Fisher 1983,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",1983.0,,Deul2025-VA
+va-gr-nlund-2024,Grönlund 2024,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",2024.0,,Deul2025-VA
+va-huo-2005,Huo 2005,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",2005.0,,Deul2025-VA
+va-klippstein-and-schilling-1989,Klippstein and Schilling 1989,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",1989.0,,Deul2025-VA
+va-leitner-2015,Leitner 2015,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",2015.0,,Deul2025-VA
+va-r-rup-and-petershagen-2000,Rörup and Petershagen 2000,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",2000.0,,Deul2025-VA
+va-rohani-raftar-2024,Rohani Raftar 2024,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",2024.0,,Deul2025-VA
+va-schilling-1978,Schilling 1978,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",1978.0,,Deul2025-VA
+va-y-ld-r-m-2020,Yıldırım 2020,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",2020.0,,Deul2025-VA
+va-yamada-and-albrecht-1977,Yamada and Albrecht 1977,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",1977.0,,Deul2025-VA
+va-zhang-and-maddox-2009,Zhang and Maddox 2009,"Variable amplitude tests compiled in the database of Deul, Slange, den Besten & Maljaars (2025)",2009.0,,Deul2025-VA
 van-es-et-al-2013,van Es et al. 2013,,2013.0,,HCY-welded
 virkler-hillberry-goel-1979,"Virkler, Hillberry and Goel 1979",The statistical nature of fatigue crack propagation,1979.0,10.1115/1.3443666,Virkler1979
 wang-et-al-2009,"Wang, Wang, Huo & Zhang 2009","Discussion on fatigue design of welded joints enhanced by ultrasonic peening treatment (UPT). International Journal of Fatigue 31, 644-650",2009.0,10.1016/j.ijfatigue.2008.03.030,HCY-welded

@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from load_open import REPORT, dedupe_deng, drop_cross_duplicates, load_chen, load_deng, load_fsw, load_karolczuk, load_ono, load_s460, dedupe_ono
+from load_open import REPORT, load_deul_va, dedupe_deng, drop_cross_duplicates, load_chen, load_deng, load_fsw, load_karolczuk, load_ono, load_s460, dedupe_ono
 
 SN_COLS = [
     "record_id", "dataset", "source_id", "series_id", "material_class", "material",
@@ -117,6 +117,12 @@ DATASETS = {
         "name": "Friction stir welded aluminium butt joints (5xxx and 6xxx, 22 studies)",
         "owner": "M. Kowalski, S-N data of friction stir welded aluminium butt joints compiled from the literature, Zenodo (2026)",
         "doi": "10.5281/zenodo.25045133",
+        "licence": "CC BY 4.0",
+    },
+    "Deul2025-VA": {
+        "name": "Variable amplitude fatigue tests of steel welded joints with their load spectra (24 series)",
+        "owner": "Deul, Slange, den Besten & Maljaars, Zenodo (2025); compiled from the original publications",
+        "doi": "10.5281/zenodo.17183982",
         "licence": "CC BY 4.0",
     },
     "Seitl2025-S460": {
@@ -1349,10 +1355,11 @@ def main():
     mx_geo.update(c_geo2)
     mx = finish(pd.concat([mx_raw, w_raw, c_mx, fl_mx, c_mx2, k_mx], ignore_index=True), MX_COLS, "MX")
     cat = load_mx_catalogue(a.raw / "multiaxial" / "MultiAx_database.xlsx")
+    va, va_spec = load_deul_va(Path(__file__).resolve().parent.parent / "data" / "external" / "deul2025_va", sources)
     for sid, (cit, title, doi) in SOURCE_META.items():
         if sid in sources:
             sources[sid].update(citation=cit, title=title, doi=doi)
-    used = (set(sn["source_id"]) | set(en["source_id"]) | set(dadn["source_id"]) | set(mx["source_id"])
+    used = (set(sn["source_id"]) | set(en["source_id"]) | set(dadn["source_id"]) | set(mx["source_id"]) | set(va["source_id"])
             | set(c_strain["source_id"]))
     src = pd.DataFrame(sources.values())[SRC_COLS].sort_values("source_id")
     src = src[src["source_id"].isin(used)]
@@ -1361,6 +1368,8 @@ def main():
     en.to_csv(a.out / "en.csv", index=False, float_format="%.6g")
     dadn.to_csv(a.out / "dadn.csv", index=False, float_format="%.6g")
     mx.to_csv(a.out / "mx.csv", index=False, float_format="%.6g")
+    va.to_csv(a.out / "va.csv", index=False, float_format="%.6g")
+    (a.out / "va_spectra.json").write_text(json.dumps(va_spec, separators=(",", ":")))
     c_strain.insert(0, "record_id", [f"MXE{i:05d}" for i in range(1, len(c_strain) + 1)])
     c_strain.to_csv(a.out / "mx_strain.csv", index=False, float_format="%.6g")
     (a.out / "mx_geometry.json").write_text(json.dumps(mx_geo, indent=1, ensure_ascii=False))
@@ -1368,7 +1377,7 @@ def main():
     src.to_csv(a.out / "sources.csv", index=False)
     (a.out / "datasets.json").write_text(json.dumps(DATASETS, indent=2))
     (a.out / "build_report.json").write_text(json.dumps({"removed": REPORT}, indent=1, sort_keys=True))
-    print(f"sn={len(sn)} en={len(en)} dadn={len(dadn)} mx={len(mx)} mx_strain={len(c_strain)} mx_catalogue={len(cat)} "
+    print(f"sn={len(sn)} en={len(en)} dadn={len(dadn)} mx={len(mx)} va={len(va)} mx_strain={len(c_strain)} mx_catalogue={len(cat)} "
           f"sources={len(src)}")
 
 

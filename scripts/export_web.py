@@ -82,6 +82,10 @@ FLAGS = {
     "HCY-multiaxial-welded": ["A phase of 90° is assumed for non-proportional series where the source gives none."],
     "COST-CA23109": ["A phase of 90° is assumed for non-proportional series whose phase column is 0."],
     "FatLim": ["The provider states no licence; data are offered openly for testing methods and used with attribution."],
+    "Deul2025-VA": ["Block spectra (stress range levels and cycles per level) are used as given in the database; cycles of a block are scaled to the test life.",
+                    "R ratio and mean stress are given only in the spectrum description of each series.",
+                    "The two Rörup & Petershagen (2000) series at R = −1 and −3 list stress levels down to 0 and −40 MPa, "
+                    "so their levels are not stress ranges; they are shown but left out of the Miner sum statistics."],
     "Chen2024": ["Amplitudes and phases are taken from the first harmonic of each loading path."],
     "Karolczuk2025-18Ni300": ["Tests without a crack are treated as run-outs."],
 }
@@ -90,8 +94,26 @@ COVER = {
            ("failure_location", "failure location"), ("temp_C", "temperature")],
     "en": [("R", "R ratio"), ("E_GPa", "elastic modulus"), ("fy_MPa", "yield strength")],
     "dadn": [("R", "R ratio"), ("temp_C", "temperature")],
+    "va": [("fy_MPa", "yield strength"), ("thickness_mm", "thickness"), ("failure_location", "failure location")],
     "mx": [("fy_MPa", "yield strength"), ("thickness_mm", "thickness"), ("R1", "R ratio")],
 }
+
+
+def export_va():
+    """Variable amplitude tests grouped by series, each test with its block spectrum."""
+    va = pd.read_csv(P / "va.csv")
+    spec = json.loads((P / "va_spectra.json").read_text())
+    src = pd.read_csv(P / "sources.csv").set_index("source_id")["citation"].to_dict()
+    out = []
+    for sid, g in va.groupby("series_id", sort=False):
+        r = g.iloc[0]
+        out.append({"series": sid, "source": src.get(r.source_id, r.source_id), "source_id": r.source_id,
+                    "detail": r.detail, "material": r.material, "fy": r.fy_MPa, "t": r.thickness_mm,
+                    "hs": r.hot_spot_type, "spectrum": r.spectrum, "ec3": r.ec3_dc, "ec3m": r.ec3_dc_mean,
+                    "aashto": r.aashto_dc, "bs": r.bs7608_dc,
+                    "tests": [{"id": t.test_id, "N": t.N, "ro": int(t.runout), "loc": t.failure_location,
+                               **spec.get(t.test_id, {"ds": [], "n": []})} for t in g.itertuples()]})
+    (OUT / "va.json").write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False, default=lambda v: v.item() if hasattr(v, "item") else str(v)))
 
 
 def quality():
@@ -146,6 +168,7 @@ def main():
         summary[name] = {"points": len(df), "series": int(df["series_id"].nunique()),
                          "by_class": df["material_class"].value_counts().to_dict()}
     (OUT / "summary.json").write_text(json.dumps(summary, indent=1))
+    export_va()
     quality()
     for f in sorted(OUT.glob("*.json")):
         print(f, f.stat().st_size // 1024, "KB")

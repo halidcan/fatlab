@@ -45,6 +45,16 @@ minimum values of the base alloy and temper (EN 485-2, EN 755-2, ASTM B209), not
 `data/external/seitl2025_s460/`: Zenodo doi:10.5281/zenodo.17054222, CC BY 4.0. Cruciform welded joints and base
 metal round specimens at R = 0.1 (σa = 0.45 σmax); tests stopped at 10^7 cycles are run-outs.
 
+## Deul, Slange, den Besten & Maljaars (2025) variable amplitude tests
+
+`data/external/deul2025_va/VA_Fatigue_database.mat` and `README.pdf`: Zenodo doi:10.5281/zenodo.17183982, CC BY 4.0,
+supplement to Structural Engineering International doi:10.1080/10168664.2025.2610472. 24 series, 277 tests of
+steel welded joints, each with its block spectrum (`ds_i` stress range levels, `n_i` cycles per level, as defined in
+the README), life, run-out flag, failure location and EN 1993-1-9, DASt mean, BS 7608 and AASHTO categories.
+`load_deul_va` in `scripts/load_open.py` writes `va.csv` and `va_spectra.json`. The two Rörup & Petershagen (2000)
+series at R = −1 and −3 list levels down to 0 and −40 MPa, so they are not stress ranges; the website leaves them
+out of the Miner sum statistics.
+
 ## Ono, Baptista, Kinoshita, Yıldırım & Nussbaumer (2021) longitudinal gussets
 
 `data/external/ono2021_gusset/Data_reanalysis_As-weld.xlsx`: reanalysis database of Int J Fatigue 152 (2021)
