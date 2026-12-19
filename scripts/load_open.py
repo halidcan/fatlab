@@ -36,6 +36,9 @@ FSW_FY = {
     ("6061", "T6"): 240, ("6061", "T651"): 240, ("6063", "T6"): 170, ("6082", "T6"): 260,
     ("6082", "T4"): 110, ("6005", "T6"): 225, ("6005", ""): 225, ("6005C", "T6"): 225,
 }
+# duplicate control counts, written to data/processed/build_report.json by build_db.py
+REPORT: dict = {}
+
 FSW_SURFACE = {"AW": "AW", "FR": "flash removed", "MP": "machined or polished",
                "OT": "other treatment", "NS": "surface not stated"}
 FSW_VARIANT = {"SS": "single-sided", "DS": "double-sided", "BT": "bobbin tool"}
@@ -511,6 +514,7 @@ def load_deng(path: Path, sources: dict):
         k = en.assign(_a=en["strain_amp"].round(7), _n=en["N"].round(0))
         dup = k.duplicated(["source_id", "_a", "_n"]) & (k["runout"] == 0)
         print(f"  Deng 2025 e-N: {int(dup.sum())} repeated points removed")
+        REPORT.setdefault("Deng2025-welded", {})["e-N points repeated within a paper"] = int(dup.sum())
         en = en[~dup.values].reset_index(drop=True)
     return pd.DataFrame(sn_rows), en
 
@@ -534,6 +538,7 @@ def drop_cross_duplicates(new: pd.DataFrame, old: pd.DataFrame, tol_s=0.01, tol_
         if ((d[:, 0] < np.log10(1 + tol_s)) & (d[:, 1] < tol_n)).any():
             keep[i] = False
     print(f"  cross-dataset duplicates removed from {new['dataset'].iloc[0]}: {int((~keep).sum())}")
+    REPORT.setdefault(new["dataset"].iloc[0], {})["tests already in FATLAS"] = int((~keep).sum())
     return new[keep].reset_index(drop=True)
 
 
@@ -730,6 +735,7 @@ def dedupe_deng(d: pd.DataFrame, old: pd.DataFrame, sources: dict) -> pd.DataFra
                         drop[i] = True
                         why["reprinted from a FATLAS source"] += 1
     print(f"  Deng 2025: {papers} papers already in FATLAS; removed " + ", ".join(f"{v} {k}" for k, v in why.items()))
+    REPORT.setdefault("Deng2025-welded", {}).update({k: int(v) for k, v in why.items()})
     return d[~drop].reset_index(drop=True)
 
 
@@ -848,4 +854,5 @@ def dedupe_ono(new: pd.DataFrame, old: pd.DataFrame, tol_s=0.01, tol_n=0.01) -> 
             m &= ~(np.abs(R - r.R) > 0.05)
         keep[i] = not m.any()
     print(f"  Ono 2021 tests already in FATLAS removed: {int((~keep).sum())}")
+    REPORT.setdefault("Ono2021-gusset", {})["tests already in FATLAS"] = int((~keep).sum())
     return new[keep].reset_index(drop=True)

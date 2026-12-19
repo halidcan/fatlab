@@ -166,3 +166,30 @@ form.calc input, form.calc select { font: inherit; font-size: 14px; padding: 4px
 @media (max-width: 700px) { .brand .bsub { display: none; } }
 #preset-sketch .sketch-row:nth-child(2) .sketch-fig{max-width:170px}
 #preset-sketch p{font-size:13px;color:var(--muted,#555);margin:4px 0 0}
+
+/* data quality cards (sources page) */
+.qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin: 10px 0 26px; }
+.qcard { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; font-size: 13px; }
+.qcard h3 { font-size: 15px; margin: 0 0 2px; }
+.qtab { margin-top: 10px; }
+.qbars { margin-top: 4px; display: grid; gap: 2px; }
+.qbar { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.qbar i { display: block; height: 7px; background: #eef1f5; border-radius: 4px; overflow: hidden; }
+.qbar em { display: block; height: 100%; background: #4a7bb7; }
+.qbar .num { text-align: right; }
+.qsec { margin-top: 10px; }
+.qsec ul { margin: 4px 0 0; padding-left: 18px; }
+.qsec li { margin: 1px 0; }
+.qcard .small { font-size: 12px; }
+.qcard .muted { color: var(--muted); }
+/* your own test series (explorer) */
+.user-toggle { width: 100%; background: #c2185b; border-color: #c2185b; color: #fff; }
+.user-form { margin-top: 8px; display: grid; gap: 6px; font-size: 13px; }
+.user-form textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
+.user-form label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 6px; }
+.user-form .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.user-form .row3 label { grid-template-columns: 1fr; gap: 2px; }
+.user-form input[type=file] { font-size: 12px; }
+.user-form a { cursor: pointer; text-decoration: underline; }
+.user-compare { border: 1px solid #c2185b33; background: #c2185b0a; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
+.user-compare ul { margin: 6px 0 0; padding-left: 18px; }

@@ -779,7 +779,46 @@
     };
   }
 
+  // ------------------------------------------------- user test series
+  /** Parse a pasted or uploaded test series. Columns: stress, cycles, run-out flag, R, thickness,
+   *  yield strength. A header row may name them (any order); without one the order above is used.
+   *  Separators: comma, semicolon, tab or spaces; a decimal comma is accepted with ; or tab.
+   *  Returns { rows: [{S, N, runout, R, t, fy}], skipped, columns }. */
+  function parseSeries(text) {
+    const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^#/.test(l));
+    if (!lines.length) return { rows: [], skipped: 0, columns: [] };
+    const sep = /\t/.test(lines[0]) ? /\t/ : /;/.test(lines[0]) ? /;/ : /,/.test(lines[0]) ? /,/ : /\s+/;
+    const dec = sep.source === "," ? false : true;
+    const split = l => l.split(sep).map(c => c.trim().replace(/^"|"$/g, ""));
+    const num = c => { if (c == null || c === "") return NaN; const v = Number(dec ? c.replace(",", ".") : c); return v; };
+    const KEYS = [
+      ["S", /^(s|ds|dσ|δσ|Δσ|stress|stress[ _]?range|delta[ _]?sigma|sigma|range|σ|sa|amplitude)/i],
+      ["N", /^(n|cycles|life|nf|cycles[ _]?to[ _]?failure)/i],
+      ["runout", /^(run|ro\b|runout|run-out|censored|survived)/i],
+      ["R", /^(r|r[ _]?ratio|load[ _]?ratio|stress[ _]?ratio)$/i],
+      ["t", /^(t|thick|thickness)/i],
+      ["fy", /^(fy|f_y|yield|rp02|re)/i],
+    ];
+    let cols = ["S", "N", "runout", "R", "t", "fy"], start = 0;
+    const first = split(lines[0]);
+    if (first.some(c => c !== "" && isNaN(num(c)))) {
+      cols = first.map(h => { const k = KEYS.find(([, re]) => re.test(h.replace(/\s*\[.*\]|\s*\(.*\)/g, ""))); return k ? k[0] : null; });
+      start = 1;
+    }
+    const rows = []; let skipped = 0;
+    for (const l of lines.slice(start)) {
+      const c = split(l), o = {};
+      cols.forEach((k, i) => { if (!k || o[k] !== undefined) return;
+        o[k] = k === "runout" ? (/^(1|y|yes|true|ro|run-?out|x)$/i.test(c[i] || "") ? 1 : 0) : num(c[i]); });
+      if (!(o.S > 0) || !(o.N > 0)) { skipped++; continue; }
+      rows.push({ S: o.S, N: o.N, runout: o.runout || 0, R: isFinite(o.R) ? o.R : null,
+        t: o.t > 0 ? o.t : null, fy: o.fy > 0 ? o.fy : null });
+    }
+    return { rows, skipped, columns: cols.filter(Boolean) };
+  }
+
   const api = {
+    parseSeries,
     correctTests, iiwMeanFactor, ec3MeanFactor, thicknessFactor, iiwThicknessN, censoredLinear,
     amFitSN, amAlphaObjective, amOptimiseAlpha, amFramework, blrBenchmark, bayesHetero, quantileLinear,
     invNorm, normCdf, tInv, toleranceK, kIIW, linreg, classBelow, IIW_FAT, EC3_CAT,

@@ -68,7 +68,10 @@
     { tab: "dadn", name: "AM Ti-6Al-4V crack growth", material: "Ti-6Al-4V", color: "source", methods: ["paris"] },
   ];
 
+  const USER_COLOR = "#c2185b";
+  const USER_KEY = "fatlas.userSeries";
   const state = {
+    user: [], userCfg: { label: "Your data", cond: "AW", detail: "transverse attachment", measure: "range", R: "", t: "", fy: "" }, userText: "",
     tab: "sn", data: {}, rows: [], filtered: [], facets: {}, colorBy: "material_class",
     sources: {}, results: [], fitTraces: [], methods: new Set(), opts: {}, edited: new Set(), ptw: { treat: "", det: "", band: "" },
   };
@@ -219,6 +222,82 @@
     for (const id of ["#ptw-treat", "#ptw-det", "#ptw-band"]) $(id).addEventListener("change", () => { on(); sketch(); });
   }
 
+  // ------------------------------------------------------------- your own test series
+  const COND = [["AW", "as-welded"], ["stress relieved", "welded, stress relieved"], ["TIG", "TIG dressed"], ["HFMI", "HFMI treated"], ["NW", "non-welded (base metal)"]];
+  const DETAILS = ["transverse attachment", "transverse attachment (load-carrying)", "longitudinal attachment", "butt weld", "T-joint", "other"];
+  const TEMPLATE = "stress_range_MPa,N,runout,R,thickness_mm,fy_MPa\n220,412000,0,0.1,10,700\n180,1050000,0,0.1,10,700\n150,2310000,0,0.1,10,700\n120,10000000,1,0.1,10,700\n";
+
+  function userRows() {
+    const c = state.userCfg, P = M.parseSeries(state.userText);
+    const nw = c.cond === "NW", k = c.measure === "amp" ? 2 : 1;
+    const num = v => (v === "" || v == null || isNaN(+v) ? null : +v);
+    state.user = P.rows.map(r => ({
+      dataset: "Your data", source_id: "user", source: "your data", series_id: "user", material: c.label || "Your data",
+      material_class: "", process: nw ? "non-welded" : "welded", condition: nw ? "" : c.cond, detail: nw || c.detail === "other" ? "" : c.detail,
+      R: r.R != null ? r.R : num(c.R), stress_range_MPa: r.S * k, N: r.N, runout: r.runout,
+      thickness_mm: r.t != null ? r.t : num(c.t), fy_MPa: r.fy != null ? r.fy : num(c.fy), user: true,
+    }));
+    return P;
+  }
+
+  function saveUser() {
+    try {
+      if (state.userText.trim()) localStorage.setItem(USER_KEY, JSON.stringify({ text: state.userText, cfg: state.userCfg }));
+      else localStorage.removeItem(USER_KEY);
+    } catch (e) { /* storage blocked: keep in memory only */ }
+  }
+
+  function buildUser() {
+    const host = $("#user-box");
+    if (state.tab !== "sn") { host.innerHTML = ""; return; }
+    const c = state.userCfg, open = !!state.user.length || state.userOpen;
+    const opt = (list, v) => list.map(o => { const [k, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`; }).join("");
+    host.innerHTML = `<h3>Your test data</h3>
+      <button class="btn small user-toggle" id="u-toggle">${state.user.length ? `★ ${state.user.length} of your tests plotted` : "Compare your own tests"}</button>
+      <div class="user-form" style="display:${open ? "" : "none"}">
+        <p class="note">Paste or open a CSV with stress, cycles and (optionally) run-out flag, R, thickness and yield strength. A header row may name the columns. <a id="u-tpl">Download a template</a>.</p>
+        <textarea id="u-text" rows="6" placeholder="stress_range_MPa,N,runout\n220,412000,0\n150,2310000,0\n120,10000000,1">${esc(state.userText)}</textarea>
+        <input type="file" id="u-file" accept=".csv,.txt,.tsv">
+        <label><span>Name</span><input type="text" id="u-label" value="${esc(c.label)}"></label>
+        <label><span>Condition</span><select id="u-cond">${opt(COND, c.cond)}</select></label>
+        <label><span>Detail</span><select id="u-detail">${opt(DETAILS, c.detail)}</select></label>
+        <label><span>Stress given as</span><select id="u-measure">${opt([["range", "range Δσ"], ["amp", "amplitude σa"]], c.measure)}</select></label>
+        <div class="row3">
+          <label><span>R</span><input type="number" step="0.1" id="u-R" value="${esc(c.R)}" placeholder="if not in file"></label>
+          <label><span>t [mm]</span><input type="number" id="u-t" value="${esc(c.t)}" placeholder="—"></label>
+          <label><span>f<sub>y</sub> [MPa]</span><input type="number" id="u-fy" value="${esc(c.fy)}" placeholder="—"></label>
+        </div>
+        <div class="row"><button class="btn small" id="u-plot">Plot and compare</button><button class="btn light small" id="u-clear">Clear</button></div>
+        <p class="note" id="u-status"></p>
+        <p class="note">Your data stay in this browser and are not uploaded or included in shared links.</p>
+      </div>`;
+    const form = host.querySelector(".user-form");
+    $("#u-toggle").addEventListener("click", () => { state.userOpen = form.style.display === "none"; form.style.display = state.userOpen ? "" : "none"; });
+    $("#u-tpl").addEventListener("click", () => download("fatlas-your-tests-template.csv", TEMPLATE));
+    $("#u-file").addEventListener("change", async e => {
+      const f = e.target.files[0]; if (!f) return;
+      $("#u-text").value = await f.text();
+    });
+    const apply = () => {
+      state.userText = $("#u-text").value;
+      Object.assign(c, { label: $("#u-label").value.trim() || "Your data", cond: $("#u-cond").value, detail: $("#u-detail").value,
+        measure: $("#u-measure").value, R: $("#u-R").value, t: $("#u-t").value, fy: $("#u-fy").value });
+      const P = userRows();
+      saveUser();
+      if (state.user.length) {
+        for (const id of ["iiw", "bayes"]) state.methods.add(id);
+        if (c.cond !== "NW" || state.filtered.some(r => r.material_class === "steel")) state.methods.add("ec3");
+      }
+      buildUser();
+      $("#u-status").textContent = state.user.length
+        ? `${state.user.length} tests read (${state.user.filter(r => r.runout).length} run-outs)${P.skipped ? `, ${P.skipped} lines skipped` : ""}. Columns: ${P.columns.join(", ")}. Narrow the selection on the left to comparable tests.`
+        : `No tests read${P.skipped ? ` (${P.skipped} lines without a positive stress and life)` : ""}.`;
+      buildMethods(); runMethods();
+    };
+    $("#u-plot").addEventListener("click", apply);
+    $("#u-clear").addEventListener("click", () => { state.userText = ""; state.user = []; saveUser(); state.userOpen = true; buildUser(); buildMethods(); runMethods(); });
+  }
+
   // ------------------------------------------------------------- grouping
   function groupKey(r) {
     const k = state.colorBy;
@@ -280,6 +359,18 @@
       });
       traces.push(mk(fail, "circle", `${g.key} (${g.rows.length})`, true));
       if (showRO && ro.length) traces.push(mk(ro, "triangle-right-open", `${g.key} run-outs`, false));
+    }
+    if (state.tab === "sn" && state.user.length) {
+      const u = state.user, lab = state.userCfg.label || "Your data";
+      const mk = (rs, symbol, name, show) => ({
+        type: "scatter", mode: "markers", name, legendgroup: "user", showlegend: show,
+        x: rs.map(r => r.N), y: rs.map(r => r.stress_range_MPa / div),
+        hovertemplate: `<b>${esc(lab)}</b><br>(%{x:.4g}, %{y:.4g})<extra></extra>`,
+        marker: { color: USER_COLOR, size: 11, symbol, line: { width: 1.5, color: symbol.includes("open") ? USER_COLOR : "#fff" } },
+      });
+      const f = u.filter(r => !r.runout), ro = u.filter(r => r.runout);
+      traces.push(mk(f, "star", `${lab} (${u.length})`, true));
+      if (ro.length) traces.push(mk(ro, "triangle-right-open", `${lab} run-outs`, false));
     }
     // keep the axes on the data: steep fitted lines must not stretch the view
     let ylo = Infinity, yhi = -Infinity;
@@ -455,10 +546,12 @@
   }
 
   function fitGroups() {
+    const user = state.tab === "sn" && state.user.length
+      ? [{ key: state.userCfg.label || "Your data", rows: state.user, color: USER_COLOR, user: true }] : [];
     if (document.querySelector("input[name=scope]:checked").value === "pooled") {
-      return [{ key: "Selection", rows: state.filtered, color: "#12161c" }];
+      return [{ key: "Selection", rows: state.filtered, color: "#12161c" }, ...user];
     }
-    return groups(state.filtered).filter(g => !g.other);
+    return [...groups(state.filtered).filter(g => !g.other), ...user];
   }
 
   function thin(rows, max) {
@@ -616,7 +709,7 @@
       if (token !== runToken) return;
       if (i < jobs.length) { jobs[i++](); setTimeout(next, 0); return; }
       $("#busy").textContent = "";
-      renderResults(); draw();
+      renderResults(); renderUserCompare(); draw(); saveView();
     })();
   }
 
@@ -650,8 +743,40 @@
     }
   }
 
+  /** Your series against the pooled selection: share of your failures on or above the selection's
+   *  characteristic (IIW, Bayesian) or design (EC3) curve, and the class your own series gives. */
+  function renderUserCompare() {
+    const host = $("#user-compare");
+    if (state.tab !== "sn" || !state.user.length) { host.innerHTML = ""; return; }
+    const lab = esc(state.userCfg.label || "Your data");
+    const pooled = document.querySelector("input[name=scope]:checked").value === "pooled";
+    const fails = state.user.filter(r => !r.runout && r.N >= 1e4 && r.N <= 1e7);
+    const lines = [];
+    for (const id of ["iiw", "ec3", "bayes"]) {
+      const sel = state.results.find(x => x.id === id && !x.user && x.group === "Selection");
+      const own = state.results.find(x => x.id === id && x.user);
+      if (!sel && !own) continue;
+      const name = { iiw: "IIW", ec3: "EN 1993-1-9:2025", bayes: "Bayesian" }[id];
+      let txt = `<b>${name}</b>: `;
+      if (sel && sel.r.ok && pooled) {
+        const r = sel.r;
+        const curve = id === "ec3" ? (n => M.ec3CurveS(r.cls || 36, n)) : (n => r.S2e6k * (2e6 / n) ** (1 / r.m));
+        const above = fails.filter(p => p.stress_range_MPa >= curve(p.N)).length;
+        const ref = id === "ec3" ? `design curve of the selection (Δσc ${r.cls || "below 36"})` : `characteristic curve of the selection (${fmt(r.S2e6k, 0)} MPa at 2·10⁶)`;
+        txt += `${above} of ${fails.length} of your failures (10⁴–10⁷ cycles) lie on or above the ${ref}. `;
+      }
+      if (own) txt += own.r.ok
+        ? `Your series alone gives ${id === "ec3" ? "Δσc " + (own.r.cls || "below 36") : (id === "iiw" ? "FAT " + (own.r.cls || "below lowest") : fmt(own.r.S2e6k, 0) + " MPa characteristic at 2·10⁶")} from ${own.r.nFail} failures.`
+        : `Your series alone: ${esc(own.r.reason)}.`;
+      lines.push(`<li>${txt}</li>`);
+    }
+    host.innerHTML = `<div class="user-compare"><b style="color:${USER_COLOR}">★ ${lab} compared with the selection</b>` +
+      (lines.length ? `<ul>${lines.join("")}</ul>` : `<p class="note">Tick IIW, Eurocode 3 or Bayesian above to compare your series with the selected tests.</p>`) +
+      (!pooled && lines.length ? `<p class="note">Switch to "Fit pooled selection" to count your points against the selection's curve.</p>` : "") + `</div>`;
+  }
+
   function record(def, g, r) {
-    state.results.push({ method: def.name, id: def.id, group: g.key, color: g.color, r });
+    state.results.push({ method: def.name, id: def.id, group: g.key, color: g.color, user: !!g.user, r });
   }
 
   const fmt = (v, d = 1) => (v == null || !isFinite(v) ? "–" : Number(v).toFixed(d));
@@ -754,10 +879,11 @@
     $("#yaxis-wrap").style.display = tab === "sn" ? "" : "none";
     if (!keep) { resetFilters(); state.methods.clear(); }
     state.rows = await ensureTab(tab);
-    if (location.hash.slice(1) !== tab) history.replaceState(null, "", "#" + tab);
+    if (location.hash.slice(1) !== tab) history.replaceState(null, "", location.search + "#" + tab);
     buildColorBy();
     buildFacets();
     buildPtw();
+    buildUser();
     buildPresets();
     refresh();
   }
@@ -790,6 +916,68 @@
     await setTab(p.tab, true);
   }
 
+  // ------------------------------------------------------------- shareable links
+  // The view (tab, filters, colours, methods and options) is kept in ?s= so a copied link reopens it.
+  // Your own test series are never written to the link.
+  const b64 = { enc: o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+    dec: t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, "+").replace(/_/g, "/"))))) };
+  function viewState() {
+    const v = { t: state.tab };
+    const f = {};
+    for (const [k, set] of Object.entries(state.facets)) if (set && set.size && TABS[state.tab].facets.includes(k)) f[k] = [...set];
+    if (Object.keys(f).length) v.f = f;
+    if ($("#q-material").value) v.qm = $("#q-material").value;
+    if ($("#q-source").value) v.qs = $("#q-source").value;
+    if ($("#r-min").value !== "" || $("#r-max").value !== "") v.r = [$("#r-min").value, $("#r-max").value];
+    if (state.ptw.treat || state.ptw.det || state.ptw.band !== "") v.p = state.ptw;
+    if (state.materialSet) v.ms = [...state.materialSet];
+    v.c = state.colorBy;
+    if ($("#yaxis").value !== "range") v.y = $("#yaxis").value;
+    const sc = document.querySelector("input[name=scope]:checked").value;
+    if (sc !== "pooled") v.sc = sc;
+    if (state.methods.size) v.m = [...state.methods];
+    const o = {};
+    for (const [k, val] of Object.entries(state.opts)) if ((state.edited.has(k) || k.startsWith("ov.")) && val !== "" && val != null) o[k] = val;
+    if (Object.keys(o).length) v.o = o;
+    if (!$("#show-runouts").checked) v.ro = 0;
+    return v;
+  }
+  function viewURL() {
+    const u = new URL(location.href);
+    u.search = ""; u.hash = state.tab;
+    const v = viewState();
+    if (Object.keys(v).length > 2 || v.c !== TABS[state.tab].defaultColor) u.searchParams.set("s", b64.enc(v));
+    return u.toString();
+  }
+  function saveView() {
+    const u = viewURL();
+    if (u !== location.href) history.replaceState(null, "", u);
+  }
+  async function restoreView(v) {
+    resetFilters();
+    const tab = TABS[v.t] ? v.t : "sn";
+    state.rows = await ensureTab(tab);
+    for (const [k, vals] of Object.entries(v.f || {})) state.facets[k] = new Set(vals);
+    $("#q-material").value = v.qm || ""; $("#q-source").value = v.qs || "";
+    if (v.r) { $("#r-min").value = v.r[0]; $("#r-max").value = v.r[1]; }
+    if (v.p) Object.assign(state.ptw, v.p);
+    if (v.ms) state.materialSet = new Set(v.ms);
+    if (v.c) state.colorBy = v.c;
+    $("#yaxis").value = v.y || "range";
+    document.querySelector(`input[name=scope][value=${v.sc === "groups" ? "groups" : "pooled"}]`).checked = true;
+    state.methods = new Set(v.m || []);
+    for (const [k, val] of Object.entries(v.o || {})) { state.opts[k] = val; if (!k.startsWith("ov.")) state.edited.add(k); }
+    $("#show-runouts").checked = v.ro !== 0;
+    await setTab(tab, true);
+  }
+  $("#copy-link").addEventListener("click", async () => {
+    const u = viewURL(), b = $("#copy-link");
+    try { await navigator.clipboard.writeText(u); b.textContent = "Link copied"; }
+    catch (e) { b.textContent = "Link is in the address bar"; }
+    history.replaceState(null, "", u);
+    setTimeout(() => { b.textContent = "Copy link to this view"; }, 2000);
+  });
+
   const slugOf = s => s.toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
   function buildPresets() {
@@ -818,9 +1006,17 @@
     try {
       const src = await loadJSON("data/sources.json");
       for (const s of src) state.sources[s.source_id] = s;
+      try {
+        const saved = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+        if (saved && saved.text) { state.userText = saved.text; Object.assign(state.userCfg, saved.cfg || {}); userRows(); }
+      } catch (e) { /* ignore unreadable storage */ }
+      const qp = new URLSearchParams(location.search);
+      let shared = null;
+      try { shared = qp.get("s") ? b64.dec(qp.get("s")) : null; } catch (e) { shared = null; }
+      if (shared) { await restoreView(shared); return; }
       const tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "sn";
       await setTab(tab);
-      const view = new URLSearchParams(location.search).get("view");
+      const view = qp.get("view");
       const pv = view && PRESETS.find(p => p.tab === tab && slugOf(p.name) === view);
       if (pv) applyPreset(pv);
     } catch (e) {

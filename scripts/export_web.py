@@ -65,6 +65,64 @@ def export(name: str, cols: list[str]):
     (OUT / f"{name}.json").write_text(json.dumps(out, separators=(",", ":")))
 
 
+# known limitations of each dataset, shown on the data quality cards of the sources page
+FLAGS = {
+    "HCY-TiAM": ["The source files give no run-out flag; lives of 10⁷ cycles or more are treated as run-outs."],
+    "FatigueData-AM2022": ["The publisher states no licence; used with attribution to the original authors."],
+    "FatigueData-CMA2022": ["The publisher states no licence; used with attribution.",
+                            "Metallic glasses are left out (stress definitions of ribbon and bending tests differ)."],
+    "Virkler1979": ["ΔK under verification: the file gives 11.7–66 MPa√m, above the range recomputed from the test loads. "
+                    "Use for comparison only until the original a–N data are checked.",
+                    "The publisher states no licence; used with attribution."],
+    "Deng2025-welded": ["CC BY-NC-ND 4.0: non-commercial use only.",
+                        "Failure location is normalised from the free-text field of the source.",
+                        "Some sources have no DOI or title; duplicates against FATLAS were matched on author, year and data."],
+    "Kowalski2026-FSW": ["Rows marked secondary in the source are left out; yield strength is the nominal minimum of the base metal."],
+    "Ono2021-gusset": ["A few reference numbers of the source table could not be matched to a publication; those points keep the database citation."],
+    "HCY-multiaxial-welded": ["A phase of 90° is assumed for non-proportional series where the source gives none."],
+    "COST-CA23109": ["A phase of 90° is assumed for non-proportional series whose phase column is 0."],
+    "FatLim": ["The provider states no licence; data are offered openly for testing methods and used with attribution."],
+    "Chen2024": ["Amplitudes and phases are taken from the first harmonic of each loading path."],
+    "Karolczuk2025-18Ni300": ["Tests without a crack are treated as run-outs."],
+}
+COVER = {
+    "sn": [("R", "R ratio"), ("fy_MPa", "yield strength"), ("thickness_mm", "thickness"), ("detail", "detail"),
+           ("failure_location", "failure location"), ("temp_C", "temperature")],
+    "en": [("R", "R ratio"), ("E_GPa", "elastic modulus"), ("fy_MPa", "yield strength")],
+    "dadn": [("R", "R ratio"), ("temp_C", "temperature")],
+    "mx": [("fy_MPa", "yield strength"), ("thickness_mm", "thickness"), ("R1", "R ratio")],
+}
+
+
+def quality():
+    meta = json.loads((P / "datasets.json").read_text())
+    rep = json.loads((P / "build_report.json").read_text()).get("removed", {}) if (P / "build_report.json").exists() else {}
+    out = {}
+    for name, cov in COVER.items():
+        df = pd.read_csv(P / f"{name}.csv", low_memory=False)
+        for ds, g in df.groupby("dataset"):
+            q = out.setdefault(ds, {"dataset": ds, "name": meta.get(ds, {}).get("name", ds),
+                                    "licence": meta.get(ds, {}).get("licence", ""), "tables": {},
+                                    "removed": rep.get(ds, {}), "flags": FLAGS.get(ds, [])})
+            t = {"rows": int(len(g)), "sources": int(g["source_id"].nunique())}
+            if "runout" in g:
+                t["runouts"] = int((g["runout"] == 1).sum())
+            c = {}
+            welded = "process" in g and g["process"].eq("welded").any()
+            for col, lab in cov:
+                if col not in g or (col in ("detail", "failure_location") and not welded):
+                    continue
+                v = g[col]
+                ok = v.notna()
+                if v.dtype == object:
+                    ok &= ~v.fillna("").astype(str).str.strip().isin(["", "not stated", "nan"])
+                c[lab] = round(float(ok.mean()), 3)
+            t["coverage"] = c
+            q["tables"][name] = t
+    (OUT / "quality.json").write_text(json.dumps(sorted(out.values(), key=lambda d: -sum(t["rows"] for t in d["tables"].values())),
+                                                 ensure_ascii=False, separators=(",", ":")))
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, cols in TABLES.items():
@@ -88,6 +146,7 @@ def main():
         summary[name] = {"points": len(df), "series": int(df["series_id"].nunique()),
                          "by_class": df["material_class"].value_counts().to_dict()}
     (OUT / "summary.json").write_text(json.dumps(summary, indent=1))
+    quality()
     for f in sorted(OUT.glob("*.json")):
         print(f, f.stat().st_size // 1024, "KB")
 

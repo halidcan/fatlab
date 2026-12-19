@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from load_open import dedupe_deng, drop_cross_duplicates, load_chen, load_deng, load_fsw, load_karolczuk, load_ono, load_s460, dedupe_ono
+from load_open import REPORT, dedupe_deng, drop_cross_duplicates, load_chen, load_deng, load_fsw, load_karolczuk, load_ono, load_s460, dedupe_ono
 
 SN_COLS = [
     "record_id", "dataset", "source_id", "series_id", "material_class", "material",
@@ -1280,6 +1280,8 @@ def drop_duplicate_tests(df: pd.DataFrame, sources: dict) -> pd.DataFrame:
     d = d.sort_values(["_year"], kind="stable", na_position="last")
     dup = d.duplicated("_k", keep="first") & (d["runout"].fillna(0) == 0)
     print(f"duplicate failures removed: {int(dup.sum())}")
+    for ds, n in d.loc[dup, "dataset"].value_counts().items():
+        REPORT.setdefault(ds, {})["repeated failures (earliest source kept)"] = int(n)
     return d[~dup].sort_index().drop(columns=["_year", "_k"]).reset_index(drop=True)
 
 
@@ -1365,6 +1367,7 @@ def main():
     cat.to_csv(a.out / "mx_catalogue.csv", index=False)
     src.to_csv(a.out / "sources.csv", index=False)
     (a.out / "datasets.json").write_text(json.dumps(DATASETS, indent=2))
+    (a.out / "build_report.json").write_text(json.dumps({"removed": REPORT}, indent=1, sort_keys=True))
     print(f"sn={len(sn)} en={len(en)} dadn={len(dadn)} mx={len(mx)} mx_strain={len(c_strain)} mx_catalogue={len(cat)} "
           f"sources={len(src)}")
 

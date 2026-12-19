@@ -66,3 +66,16 @@ console.log("all tests passed");
   if (Math.abs(e.S - 100 * 0.8 / (0.5 ** 0.2)) > 1e-9) throw new Error("correctTests ec3 " + e.S);
   console.log("corrections ok");
 }
+
+// user series parser: header in any order, separators, decimal comma, run-out words, bad lines
+{
+  const M3 = require("../docs/assets/methods.js");
+  const a = M3.parseSeries("200,350000,0\n150,2e6,1");
+  assert.strictEqual(a.rows.length, 2); assert.strictEqual(a.rows[1].runout, 1); assert.strictEqual(a.rows[1].N, 2e6);
+  const b = M3.parseSeries("N;Δσ [MPa];run-out;R\n350000;200,5;yes;0,1\nx;y;z;w");
+  assert.strictEqual(b.rows.length, 1); assert.strictEqual(b.skipped, 1);
+  assert.deepStrictEqual(b.rows[0], { S: 200.5, N: 350000, runout: 1, R: 0.1, t: null, fy: null });
+  const c = M3.parseSeries("stress\tcycles\tthickness\tfy\n180\t1e6\t12\t700");
+  assert.strictEqual(c.rows[0].t, 12); assert.strictEqual(c.rows[0].fy, 700);
+  console.log("parseSeries ok");
+}

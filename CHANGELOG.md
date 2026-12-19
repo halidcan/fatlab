@@ -3,6 +3,16 @@
 Versions follow `MAJOR.MINOR.PATCH`. A new minor version adds data or tools; a patch fixes data or text.
 Each release is archived on Zenodo with its own DOI.
 
+## Unreleased
+
+- Data explorer: compare your own test series with the database (paste or open a CSV); the IIW, EN 1993-1-9
+  and Bayesian checks report how many of your failures lie above the curve of the selected tests and which class
+  your series gives on its own. Your data stay in the browser.
+- Data explorer: "Copy link to this view" keeps filters, colours, methods and options in the link.
+- Contribute page with a submission template (Excel) and the checks applied to contributed data.
+- Sources page: data quality card for each dataset (field coverage, duplicates removed, known limitations).
+- Build: duplicate control counts written to data/processed/build_report.json.
+
 ## 1.0.0 (2026-12-19)
 
 First public release.
